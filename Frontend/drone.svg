@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Drone</title>
+  <g fill="none" stroke="#bdeeff" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-width="4" d="M21 25 13 16m30 9 8-9M21 39l-8 9m30-9 8 9"/>
+    <ellipse cx="10" cy="12" rx="8" ry="5" stroke-width="2.5"/>
+    <ellipse cx="54" cy="12" rx="8" ry="5" stroke-width="2.5"/>
+    <ellipse cx="10" cy="52" rx="8" ry="5" stroke-width="2.5"/>
+    <ellipse cx="54" cy="52" rx="8" ry="5" stroke-width="2.5"/>
+    <path fill="#72cefa" stroke-width="2.5" d="M24 21h16l5 7v9l-6 8H25l-6-8v-9z"/>
+    <path stroke="#173d5a" stroke-width="2" d="M27 27h10v11H27z"/>
+    <circle cx="32" cy="42" r="2" fill="#fff" stroke="none"/>
+  </g>
+</svg>
