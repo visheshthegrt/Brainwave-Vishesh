@@ -72,6 +72,22 @@ export const KathmanduCrisisMap: React.FC<KathmanduCrisisMapProps> = ({
     nodes: L.LayerGroup;
     units: L.LayerGroup;
   } | null>(null);
+  const unitMarkersRef = useRef<Map<string, L.Marker>>(new Map());
+  const unitAnimsRef = useRef<
+    Map<
+      string,
+      {
+        fromLat: number;
+        fromLng: number;
+        toLat: number;
+        toLng: number;
+        startTime: number;
+        durationMs: number;
+      }
+    >
+  >(new Map());
+  const unitVisualKeyRef = useRef<Map<string, string>>(new Map());
+  const rafRef = useRef<number | null>(null);
 
   // Initialize Leaflet map centered on Kathmandu Valley
   useEffect(() => {
@@ -102,7 +118,26 @@ export const KathmanduCrisisMap: React.FC<KathmanduCrisisMapProps> = ({
 
     mapRef.current = map;
 
+    const tickAnimation = (now: number) => {
+      unitAnimsRef.current.forEach((anim, unitId) => {
+        const marker = unitMarkersRef.current.get(unitId);
+        if (!marker) return;
+        const t = Math.min(1, (now - anim.startTime) / anim.durationMs);
+        const lat = anim.fromLat + (anim.toLat - anim.fromLat) * t;
+        const lng = anim.fromLng + (anim.toLng - anim.fromLng) * t;
+        marker.setLatLng([lat, lng]);
+      });
+      rafRef.current = window.requestAnimationFrame(tickAnimation);
+    };
+    rafRef.current = window.requestAnimationFrame(tickAnimation);
+
     return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+      }
+      unitMarkersRef.current.clear();
+      unitAnimsRef.current.clear();
+      unitVisualKeyRef.current.clear();
       map.remove();
       mapRef.current = null;
       layersRef.current = null;
@@ -118,7 +153,6 @@ export const KathmanduCrisisMap: React.FC<KathmanduCrisisMapProps> = ({
     layers.threats.clearLayers();
     layers.routes.clearLayers();
     layers.nodes.clearLayers();
-    layers.units.clearLayers();
 
     const nodeMap = new Map(state.nodes.map((n) => [n.id, n]));
 
@@ -225,19 +259,67 @@ export const KathmanduCrisisMap: React.FC<KathmanduCrisisMapProps> = ({
         .addTo(layers.nodes);
     }
 
-    // 6. Autonomous Units (Drones & Heavy UGVs)
+    // 6. Autonomous Units (Drones & Heavy UGVs) — persistent markers with smooth interpolation
+    const activeUnitIds = new Set(state.units.map((u) => u.id));
+    unitMarkersRef.current.forEach((marker, id) => {
+      if (!activeUnitIds.has(id)) {
+        layers.units.removeLayer(marker);
+        unitMarkersRef.current.delete(id);
+        unitAnimsRef.current.delete(id);
+        unitVisualKeyRef.current.delete(id);
+      }
+    });
+
+    const now = performance.now();
     for (const unit of state.units) {
-      const marker = L.marker([unit.y, unit.x], {
-        icon: makeUnitIcon(unit, unit.id === selectedUnitId),
-      });
-      marker.on('click', () => onSelectUnit(unit.id));
-      marker
-        .bindTooltip(
-          `<span style="color:${unit.type === 'DRONE' ? '#00f0ff' : '#fbbf24'};font-weight:700">[${
-            unit.type === 'DRONE' ? 'AERIAL DRONE' : 'HEAVY UGV TRUCK'
-          }]</span> <b>${unit.name}</b><br/>Status: ${unit.status} | Bat: ${unit.battery_pct}%`
-        )
-        .addTo(layers.units);
+      const isSelected = unit.id === selectedUnitId;
+      const visualKey = `${unit.type}-${unit.status}-${isSelected}`;
+      const tooltipHtml = `<span style="color:${unit.type === 'DRONE' ? '#00f0ff' : '#fbbf24'};font-weight:700">[${
+        unit.type === 'DRONE' ? 'AERIAL DRONE' : 'HEAVY UGV TRUCK'
+      }]</span> <b>${unit.name}</b><br/>Status: ${unit.status} | Bat: ${unit.battery_pct}%`;
+
+      let marker = unitMarkersRef.current.get(unit.id);
+      if (!marker) {
+        marker = L.marker([unit.y, unit.x], {
+          icon: makeUnitIcon(unit, isSelected),
+        });
+        marker.on('click', () => onSelectUnit(unit.id));
+        marker.bindTooltip(tooltipHtml).addTo(layers.units);
+        unitMarkersRef.current.set(unit.id, marker);
+        unitVisualKeyRef.current.set(unit.id, visualKey);
+        unitAnimsRef.current.set(unit.id, {
+          fromLat: unit.y,
+          fromLng: unit.x,
+          toLat: unit.y,
+          toLng: unit.x,
+          startTime: now,
+          durationMs: 950,
+        });
+      } else {
+        if (unitVisualKeyRef.current.get(unit.id) !== visualKey) {
+          marker.setIcon(makeUnitIcon(unit, isSelected));
+          unitVisualKeyRef.current.set(unit.id, visualKey);
+        }
+        marker.setTooltipContent(tooltipHtml);
+
+        const curPos = marker.getLatLng();
+        const prevAnim = unitAnimsRef.current.get(unit.id);
+        const targetChanged =
+          !prevAnim ||
+          Math.abs(prevAnim.toLat - unit.y) > 1e-7 ||
+          Math.abs(prevAnim.toLng - unit.x) > 1e-7;
+
+        if (targetChanged) {
+          unitAnimsRef.current.set(unit.id, {
+            fromLat: curPos.lat,
+            fromLng: curPos.lng,
+            toLat: unit.y,
+            toLng: unit.x,
+            startTime: now,
+            durationMs: 950,
+          });
+        }
+      }
     }
   }, [state, selectedSectorId, selectedUnitId, showRoads, showThreats, onSelectSector, onSelectUnit]);
 

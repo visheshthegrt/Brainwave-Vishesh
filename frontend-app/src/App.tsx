@@ -1,28 +1,36 @@
 import React, { useEffect, useState } from 'react';
+import { Search } from 'lucide-react';
 import {
   connectTelemetrySocket,
+  dispatchFleetUnit,
   fetchWorldState,
   injectChaos,
   pauseSimulation,
+  rerouteUnit,
   resetSimulation,
   startSimulation,
   triggerOptimize,
 } from './api/crisisApi';
 import { KathmanduCrisisMap } from './components/map/KathmanduCrisisMap';
-import { ChaosControlBar } from './components/ui/ChaosControlBar';
-import { HeaderHUD } from './components/ui/HeaderHUD';
+import { BottomDetailDrawer } from './components/ui/BottomDetailDrawer';
+import { HeaderHUD, NavTab } from './components/ui/HeaderHUD';
 import { InspectorAndLogsPanel } from './components/ui/InspectorAndLogsPanel';
 import { SectorListPanel } from './components/ui/SectorListPanel';
+import { TabOverlayView } from './components/ui/TabOverlayView';
 import { ChaosEventType, WorldState } from './types/crisis';
 
 export function App() {
   const [worldState, setWorldState] = useState<WorldState | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
+  const [activeTab, setActiveTab] = useState<NavTab>('map');
   const [selectedSectorId, setSelectedSectorId] = useState<string | null>(null);
   const [selectedUnitId, setSelectedUnitId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showRoads, setShowRoads] = useState(true);
   const [showThreats, setShowThreats] = useState(true);
+  const [apiError, setApiError] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
   useEffect(() => {
     fetchWorldState()
@@ -33,6 +41,29 @@ export function App() {
     const disconnect = connectTelemetrySocket(setWorldState, setWsConnected);
     return disconnect;
   }, []);
+
+  const runAction = async (
+    action: () => Promise<WorldState>,
+    actionKey?: string,
+    successMessage?: string
+  ) => {
+    try {
+      setApiError(null);
+      if (actionKey) setBusyAction(actionKey);
+      const updated = await action();
+      setWorldState(updated);
+      if (successMessage) {
+        setActionSuccess(successMessage);
+        window.setTimeout(() => setActionSuccess(null), 2500);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Backend request failed';
+      setApiError(msg);
+      window.setTimeout(() => setApiError(null), 4000);
+    } finally {
+      setBusyAction(null);
+    }
+  };
 
   const selectedSector =
     worldState?.sectors.find((s) => s.id === selectedSectorId) ?? null;
@@ -49,6 +80,36 @@ export function App() {
     setSelectedSectorId(null);
   };
 
+  const handleOptimize = () => {
+    void runAction(triggerOptimize, 'OPTIMIZE', 'Allocation updated');
+  };
+
+  const handleRerouteUnit = (unitId: string) => {
+    void runAction(() => rerouteUnit(unitId), 'REROUTE', 'Unit course modified');
+  };
+
+  const handleDispatch = async (sectorId?: string) => {
+    try {
+      setApiError(null);
+      setBusyAction('DISPATCH');
+      const res = await dispatchFleetUnit(sectorId);
+      setWorldState(res.state);
+      if (res.dispatched) {
+        setActionSuccess(res.message);
+        window.setTimeout(() => setActionSuccess(null), 2500);
+      } else {
+        setApiError(res.message);
+        window.setTimeout(() => setApiError(null), 4000);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Backend request failed';
+      setApiError(msg);
+      window.setTimeout(() => setApiError(null), 4000);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const handleChaos = async (type: ChaosEventType) => {
     const targetId =
       type === 'CASUALTY_SURGE'
@@ -56,12 +117,18 @@ export function App() {
         : type === 'UNIT_FAILURE'
         ? selectedUnitId ?? undefined
         : undefined;
-    const updated = await injectChaos(type, targetId);
-    setWorldState(updated);
+    const labelMap: Record<ChaosEventType, string> = {
+      EXPAND_THREAT: 'Threat expanded & fleet rerouted',
+      ROAD_COLLAPSE: 'Road collapsed & fleet rerouted',
+      CASUALTY_SURGE: 'Casualty surge injected',
+      UNIT_FAILURE: 'Unit disabled & fleet re-allocated',
+    };
+    await runAction(() => injectChaos(type, targetId), type, labelMap[type]);
   };
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#04060e]">
+    <div className="relative w-screen h-screen overflow-hidden bg-[#080d1a]">
+      {/* Map Canvas (unchanged) */}
       <KathmanduCrisisMap
         state={worldState}
         selectedSectorId={selectedSectorId}
@@ -72,40 +139,90 @@ export function App() {
         showThreats={showThreats}
       />
 
+      {/* Top Navigation & Controls */}
       <HeaderHUD
         state={worldState}
         wsConnected={wsConnected}
-        onStart={() => startSimulation().then(setWorldState)}
-        onPause={() => pauseSimulation().then(setWorldState)}
-        onReset={() => resetSimulation().then(setWorldState)}
-        onOptimize={() => triggerOptimize().then(setWorldState)}
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        onStart={() => void runAction(startSimulation)}
+        onPause={() => void runAction(pauseSimulation)}
+        onReset={() => void runAction(resetSimulation)}
+        onOptimize={handleOptimize}
       />
 
-      <SectorListPanel
-        sectors={worldState?.sectors ?? []}
-        selectedSectorId={selectedSectorId}
-        onSelectSector={handleSelectSector}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        showRoads={showRoads}
-        onToggleRoads={() => setShowRoads((v) => !v)}
-        showThreats={showThreats}
-        onToggleThreats={() => setShowThreats((v) => !v)}
-      />
+      {apiError && (
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-[1300] px-4 py-2 rounded-lg bg-rose-950/95 border border-rose-500/60 text-rose-200 text-xs font-medium shadow-lg pointer-events-auto">
+          Action failed: {apiError} (ensure backend is running on port 8000)
+        </div>
+      )}
 
-      <InspectorAndLogsPanel
-        selectedSector={selectedSector}
-        selectedUnit={selectedUnit}
-        units={worldState?.units ?? []}
-        threats={worldState?.threats ?? []}
-        logs={worldState?.decision_logs ?? []}
-        onSelectUnit={handleSelectUnit}
-      />
+      {actionSuccess && !apiError && (
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-[1300] px-4 py-2 rounded-lg bg-emerald-950/95 border border-emerald-500/60 text-emerald-200 text-xs font-medium shadow-lg pointer-events-auto">
+          {actionSuccess}
+        </div>
+      )}
 
-      <ChaosControlBar
-        tick={worldState?.tick ?? 0}
-        onInjectChaos={handleChaos}
-      />
+      {activeTab === 'map' ? (
+        <>
+          {/* Floating Map Search Bar */}
+          <div className="hidden md:block absolute top-[68px] left-[276px] z-[1100] w-72 pointer-events-auto">
+            <div className="relative command-panel rounded-xl">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search locations or sectors..."
+                className="w-full bg-transparent rounded-xl pl-9 pr-3 py-2 text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500/60"
+              />
+            </div>
+          </div>
+
+          {/* Left Command Rail */}
+          <SectorListPanel
+            sectors={worldState?.sectors ?? []}
+            selectedSectorId={selectedSectorId}
+            onSelectSector={handleSelectSector}
+            searchQuery={searchQuery}
+            showRoads={showRoads}
+            onToggleRoads={() => setShowRoads((v) => !v)}
+            showThreats={showThreats}
+            onToggleThreats={() => setShowThreats((v) => !v)}
+            onOptimize={handleOptimize}
+            onInjectChaos={handleChaos}
+            busyAction={busyAction}
+          />
+
+          {/* Right Telemetry Rail */}
+          <InspectorAndLogsPanel
+            units={worldState?.units ?? []}
+            sectors={worldState?.sectors ?? []}
+            edges={worldState?.edges ?? []}
+            kpis={worldState?.kpis}
+            selectedUnitId={selectedUnitId}
+            onSelectUnit={handleSelectUnit}
+          />
+
+          {/* Bottom Detail Drawer */}
+          <BottomDetailDrawer
+            selectedSector={selectedSector}
+            selectedUnit={selectedUnit}
+            sectors={worldState?.sectors ?? []}
+            units={worldState?.units ?? []}
+            logs={worldState?.decision_logs ?? []}
+            onDispatch={(sectorId) => void handleDispatch(sectorId)}
+            onRerouteUnit={handleRerouteUnit}
+          />
+        </>
+      ) : (
+        <TabOverlayView
+          activeTab={activeTab}
+          state={worldState}
+          onClose={() => setActiveTab('map')}
+          onOptimize={handleOptimize}
+        />
+      )}
     </div>
   );
 }

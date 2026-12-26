@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.models import ChaosEventRequest, WorldState
+from app.models import ChaosEventRequest, DispatchRequest, DispatchResponse, RerouteRequest, WorldState
 from app.simulator import CrisisSimulator
 
 simulator = CrisisSimulator()
@@ -102,6 +102,21 @@ async def reset_simulation() -> WorldState:
 @app.post("/api/optimize", response_model=WorldState)
 async def trigger_optimize() -> WorldState:
     simulator.optimize_now()
+    await _broadcast_state()
+    return simulator.state
+
+
+@app.post("/api/dispatch", response_model=DispatchResponse)
+async def dispatch_fleet_unit(req: DispatchRequest) -> DispatchResponse:
+    result = simulator.dispatch_one(req.sector_id)
+    if result.dispatched:
+        await _broadcast_state()
+    return result
+
+
+@app.post("/api/reroute", response_model=WorldState)
+async def reroute_unit(req: RerouteRequest) -> WorldState:
+    simulator.reroute_unit(req.unit_id)
     await _broadcast_state()
     return simulator.state
 

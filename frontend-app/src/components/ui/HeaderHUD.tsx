@@ -1,123 +1,148 @@
 import React from 'react';
-import { Activity, Cpu, MapPin, Pause, Play, RotateCcw, ShieldAlert, Truck, Wifi } from 'lucide-react';
+import {
+  AlertTriangle,
+  Cpu,
+  Pause,
+  Play,
+  RotateCcw,
+  ShieldAlert,
+} from 'lucide-react';
 import { WorldState } from '../../types/crisis';
+
+export type NavTab = 'map' | 'delivery' | 'allocation' | 'analytics';
 
 interface HeaderHUDProps {
   state: WorldState | null;
   wsConnected: boolean;
+  activeTab: NavTab;
+  onTabChange: (tab: NavTab) => void;
   onStart: () => void;
   onPause: () => void;
   onReset: () => void;
   onOptimize: () => void;
 }
 
+const NAV_ITEMS: { id: NavTab; label: string }[] = [
+  { id: 'map', label: 'Crisis Map' },
+  { id: 'delivery', label: 'Drone Delivery' },
+  { id: 'allocation', label: 'Resource Allocation' },
+  { id: 'analytics', label: 'Analytics' },
+];
+
 export const HeaderHUD: React.FC<HeaderHUDProps> = ({
   state,
   wsConnected,
+  activeTab,
+  onTabChange,
   onStart,
   onPause,
   onReset,
   onOptimize,
 }) => {
-  const kpis = state?.kpis;
   const isRunning = state?.running ?? false;
+  const tick = state?.tick ?? 0;
 
   return (
-    <header className="absolute top-0 left-0 right-0 z-20 p-3 flex flex-wrap items-center justify-between gap-3 pointer-events-none">
-      {/* App Logo & Title */}
-      <div className="flex items-center gap-3 glass-panel px-4 py-2.5 rounded-xl pointer-events-auto border-cyan-500/30">
-        <div className="w-9 h-9 rounded-lg bg-cyan-500/10 border border-cyan-400/40 flex items-center justify-center text-cyan-400 shadow-glow-cyan">
-          <MapPin className="w-5 h-5 animate-pulse" />
+    <header className="absolute top-0 left-0 right-0 z-[1200] h-14 bg-[#0b111e]/95 backdrop-blur-md border-b border-slate-800/80 px-4 flex items-center justify-between gap-4 pointer-events-auto">
+      {/* Left: Brand Identity */}
+      <div className="flex items-center gap-3 shrink-0">
+        <div className="w-9 h-9 rounded-lg bg-rose-500/15 border border-rose-500/35 flex items-center justify-center text-rose-400">
+          <ShieldAlert className="w-5 h-5" />
         </div>
-        <div>
-          <h1 className="font-bold text-sm tracking-wider uppercase bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 via-blue-400 to-indigo-400">
-            CRISIS-X // KATHMANDU
+        <div className="leading-tight">
+          <h1 className="font-bold text-base tracking-wide text-white">
+            CRISIS-X
           </h1>
-          <p className="text-[11px] text-slate-400 font-mono flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 inline-block animate-ping" />
-            Autonomous Crisis Resource Engine
+          <p className="text-[11px] text-slate-400">
+            Autonomous Crisis Intelligence
           </p>
         </div>
       </div>
 
-      {/* Center Telemetry Counter */}
-      <div className="hidden lg:flex items-center gap-5 glass-panel px-5 py-2 rounded-xl pointer-events-auto font-mono text-xs">
-        <div className="flex items-center gap-2">
-          <Activity className="w-4 h-4 text-emerald-400" />
-          <span className="text-slate-400">READINESS:</span>
-          <span className="font-bold text-emerald-300">
-            {kpis ? `${kpis.avg_survival_readiness_pct}%` : '--'}
-          </span>
-        </div>
+      {/* Center: Navigation Tabs */}
+      <nav className="hidden md:flex items-center h-full gap-1">
+        {NAV_ITEMS.map((item) => {
+          const isActive = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => onTabChange(item.id)}
+              className={`relative h-full px-4 text-xs font-medium transition-colors flex items-center ${
+                isActive
+                  ? 'text-white bg-blue-500/10'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+              }`}
+            >
+              {item.label}
+              {isActive && (
+                <span className="absolute bottom-0 left-2 right-2 h-0.5 bg-blue-500 rounded-full" />
+              )}
+            </button>
+          );
+        })}
+      </nav>
 
-        <div className="h-4 w-[1px] bg-slate-700/60" />
+      {/* Right: Sim Controls & Live Status */}
+      <div className="flex items-center gap-2.5 shrink-0">
+        {/* Simulation Controls */}
+        <div className="flex items-center gap-1.5 bg-slate-900/80 border border-slate-800 rounded-lg p-1">
+          {isRunning ? (
+            <button
+              onClick={onPause}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-xs font-medium transition"
+            >
+              <Pause className="w-3.5 h-3.5" /> Pause
+            </button>
+          ) : (
+            <button
+              onClick={onStart}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-xs font-medium transition"
+            >
+              <Play className="w-3.5 h-3.5" /> Start
+            </button>
+          )}
 
-        <div className="flex items-center gap-2">
-          <Truck className="w-4 h-4 text-amber-400" />
-          <span className="text-slate-400">FLEET:</span>
-          <span className="font-bold text-amber-300">
-            {kpis ? `${kpis.active_units} / ${state?.units.length ?? 0}` : '--'}
-          </span>
-        </div>
-
-        <div className="h-4 w-[1px] bg-slate-700/60" />
-
-        <div className="flex items-center gap-2">
-          <ShieldAlert className="w-4 h-4 text-rose-400" />
-          <span className="text-slate-400">BLOCKED ROADS:</span>
-          <span className="font-bold text-rose-400">{kpis?.blocked_roads ?? 0}</span>
-        </div>
-
-        <div className="h-4 w-[1px] bg-slate-700/60" />
-
-        <div className="flex items-center gap-2">
-          <Cpu className="w-4 h-4 text-cyan-400" />
-          <span className="text-slate-400">SOLVE:</span>
-          <span className="font-bold text-cyan-300">{kpis ? `${kpis.last_solve_ms}ms` : '--'}</span>
-        </div>
-
-        <div className="h-4 w-[1px] bg-slate-700/60" />
-
-        <div className="flex items-center gap-1.5">
-          <Wifi className={`w-3.5 h-3.5 ${wsConnected ? 'text-emerald-400' : 'text-rose-400'}`} />
-          <span className={wsConnected ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
-            {wsConnected ? 'LIVE' : 'OFFLINE'}
-          </span>
-        </div>
-      </div>
-
-      {/* Right Simulation Controls */}
-      <div className="flex items-center gap-2 glass-panel px-3 py-2 rounded-xl pointer-events-auto">
-        {isRunning ? (
           <button
-            onClick={onPause}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-300 text-xs font-mono font-semibold transition"
+            onClick={onOptimize}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-600/25 hover:bg-blue-600/40 text-blue-300 text-xs font-medium transition"
           >
-            <Pause className="w-3.5 h-3.5" /> PAUSE
+            <Cpu className="w-3.5 h-3.5" /> Optimize
           </button>
-        ) : (
+
           <button
-            onClick={onStart}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 text-xs font-mono font-semibold transition"
+            onClick={onReset}
+            title="Reset Scenario"
+            className="p-1.5 rounded-md hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition"
           >
-            <Play className="w-3.5 h-3.5" /> START
+            <RotateCcw className="w-3.5 h-3.5" />
           </button>
-        )}
+        </div>
 
-        <button
-          onClick={onOptimize}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-300 text-xs font-mono font-semibold transition"
-        >
-          <Cpu className="w-3.5 h-3.5" /> OPTIMIZE
-        </button>
+        {/* Live Crisis Indicator */}
+        <div className="hidden sm:flex items-center gap-2.5 pl-2 border-l border-slate-800">
+          <div
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border ${
+              isRunning
+                ? 'bg-rose-500/15 border-rose-500/35 text-rose-400'
+                : 'bg-slate-800/80 border-slate-700 text-slate-300'
+            }`}
+          >
+            <AlertTriangle className="w-3.5 h-3.5" />
+            <span>{isRunning ? 'Live Crisis' : 'Standby'}</span>
+          </div>
 
-        <button
-          onClick={onReset}
-          title="Reset Scenario"
-          className="p-1.5 rounded-lg bg-slate-800/70 hover:bg-slate-700/70 border border-slate-600/40 text-slate-300 transition"
-        >
-          <RotateCcw className="w-4 h-4" />
-        </button>
+          <div className="flex items-center gap-1.5 text-xs font-mono text-slate-300">
+            <span>T+{tick}m</span>
+            <span
+              title={wsConnected ? 'Telemetry Connected' : 'Telemetry Offline'}
+              className={`w-2 h-2 rounded-full ${
+                wsConnected
+                  ? 'bg-emerald-400'
+                  : 'bg-rose-500'
+              }`}
+            />
+          </div>
+        </div>
       </div>
     </header>
   );

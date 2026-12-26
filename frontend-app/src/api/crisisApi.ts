@@ -1,4 +1,13 @@
-import { ChaosEventType, WorldState } from '../types/crisis';
+import { ChaosEventType, UnitType, WorldState } from '../types/crisis';
+
+export interface DispatchResponse {
+  dispatched: boolean;
+  unit_id: string | null;
+  unit_name: string | null;
+  unit_type: UnitType | null;
+  message: string;
+  state: WorldState;
+}
 
 async function postJson<T>(url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -32,6 +41,14 @@ export function resetSimulation(): Promise<WorldState> {
 
 export function triggerOptimize(): Promise<WorldState> {
   return postJson<WorldState>('/api/optimize');
+}
+
+export function dispatchFleetUnit(sector_id?: string): Promise<DispatchResponse> {
+  return postJson<DispatchResponse>('/api/dispatch', { sector_id });
+}
+
+export function rerouteUnit(unit_id: string): Promise<WorldState> {
+  return postJson<WorldState>('/api/reroute', { unit_id });
 }
 
 export function injectChaos(

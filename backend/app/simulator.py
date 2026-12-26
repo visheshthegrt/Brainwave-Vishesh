@@ -2,18 +2,26 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import math
-from typing import List
+from typing import List, Optional
 import uuid
 
-from app.graph import build_road_graph, geo_dist_km, shortest_path_for_unit, update_edge_threat_status
+from app.graph import (
+    alternate_path_for_unit,
+    build_road_graph,
+    geo_dist_km,
+    shortest_path_for_unit,
+    update_edge_threat_status,
+)
 from app.models import (
     AutonomousUnit,
     ChaosEventRequest,
     ChaosEventType,
     DecisionLogEntry,
+    DispatchResponse,
     ResourceBundle,
     RouteStep,
     UnitStatus,
+    UnitType,
     WorldState,
 )
 from app.optimizer import compute_sector_priorities, run_optimization_pipeline
@@ -238,6 +246,140 @@ class CrisisSimulator:
                 self._add_log("CHAOS", f"Unit {unit.name} ({unit.type.value}) went OFFLINE! Re-allocating fleet.")
 
         return self.optimize_now()
+
+    def dispatch_one(self, sector_id: Optional[str] = None) -> DispatchResponse:
+        """Dispatch a single idle unit (drone or UGV) without exceeding available fleet."""
+        update_edge_threat_status(self.state)
+        compute_sector_priorities(self.state)
+        road_graph = build_road_graph(self.state)
+
+        target_sector = next((s for s in self.state.sectors if s.id == sector_id), None)
+        if target_sector is None and self.state.sectors:
+            target_sector = min(self.state.sectors, key=lambda s: s.time_to_critical_min)
+
+        if target_sector is None:
+            return DispatchResponse(
+                dispatched=False,
+                message="No survivor sectors available to dispatch to.",
+                state=self.state,
+            )
+
+        total_drones = sum(1 for u in self.state.units if u.type == UnitType.DRONE)
+        total_ugvs = sum(1 for u in self.state.units if u.type == UnitType.UGV)
+        idle_units = [u for u in self.state.units if u.status == UnitStatus.IDLE]
+
+        if not idle_units:
+            msg = (
+                f"Fleet capacity reached: all {total_drones} drones and "
+                f"{total_ugvs} trucks are already deployed or disabled."
+            )
+            self._add_log("ALERT", msg, {"sector_id": target_sector.id})
+            return DispatchResponse(dispatched=False, message=msg, state=self.state)
+
+        best_unit: Optional[AutonomousUnit] = None
+        best_dist = math.inf
+        best_steps: List[RouteStep] = []
+
+        for unit in idle_units:
+            dist, steps = shortest_path_for_unit(
+                self.state, unit.type, unit.x, unit.y, target_sector.id, road_graph
+            )
+            if math.isfinite(dist) and dist <= unit.range_km and steps and dist < best_dist:
+                best_unit = unit
+                best_dist = dist
+                best_steps = steps
+
+        if best_unit is None:
+            msg = (
+                f"No reachable idle drone or truck can reach {target_sector.name} "
+                "(roads blocked or out of range)."
+            )
+            self._add_log("ALERT", msg, {"sector_id": target_sector.id})
+            return DispatchResponse(dispatched=False, message=msg, state=self.state)
+
+        # Build emergency cargo parcel within unit capacity & depot stock
+        depot = next((d for d in self.state.depots if d.id == best_unit.depot_id), None)
+        med = min(20.0, best_unit.capacity_kg * 0.4)
+        wat = min(20.0, best_unit.capacity_kg * 0.4)
+        pwr = min(15.0, best_unit.capacity_kg * 0.2)
+        if depot and depot.active:
+            med = min(med, depot.inventory.medical)
+            wat = min(wat, depot.inventory.water)
+            pwr = min(pwr, depot.inventory.power)
+            depot.inventory.medical = round(depot.inventory.medical - med, 2)
+            depot.inventory.water = round(depot.inventory.water - wat, 2)
+            depot.inventory.power = round(depot.inventory.power - pwr, 2)
+
+        best_unit.cargo = ResourceBundle(medical=round(med, 1), water=round(wat, 1), power=round(pwr, 1))
+        best_unit.assigned_route = best_steps
+        best_unit.target_sector_id = target_sector.id
+        best_unit.status = UnitStatus.EN_ROUTE
+
+        self._update_kpis()
+        msg = f"Dispatched {best_unit.name} ({best_unit.type.value}) -> {target_sector.name}."
+        self._add_log(
+            "DISPATCH",
+            msg,
+            {"unit_id": best_unit.id, "sector_id": target_sector.id, "distance_km": best_dist},
+        )
+        return DispatchResponse(
+            dispatched=True,
+            unit_id=best_unit.id,
+            unit_name=best_unit.name,
+            unit_type=best_unit.type,
+            message=msg,
+            state=self.state,
+        )
+
+    def reroute_unit(self, unit_id: str) -> WorldState:
+        """Assign a slightly modified course to the selected drone or UGV."""
+        unit = next((u for u in self.state.units if u.id == unit_id), None)
+        if unit is None or unit.status == UnitStatus.DISABLED:
+            if unit is not None:
+                self._add_log("ALERT", f"Cannot reroute {unit.name}: unit is DISABLED.")
+            return self.state
+
+        update_edge_threat_status(self.state)
+        road_graph = build_road_graph(self.state)
+
+        target_id = unit.target_sector_id
+        if unit.status == UnitStatus.RETURNING and not target_id:
+            target_id = unit.depot_id
+        if not target_id and self.state.sectors:
+            top_sector = min(self.state.sectors, key=lambda s: s.time_to_critical_min)
+            target_id = top_sector.id
+            unit.target_sector_id = target_id
+
+        if not target_id:
+            return self.state
+
+        dist, alt_steps = alternate_path_for_unit(
+            self.state,
+            unit.type,
+            unit.x,
+            unit.y,
+            target_id,
+            unit.assigned_route,
+            road_graph,
+        )
+        if math.isfinite(dist) and alt_steps:
+            unit.assigned_route = alt_steps
+            if unit.status == UnitStatus.IDLE:
+                unit.status = UnitStatus.EN_ROUTE
+            self._add_log(
+                "OPTIMIZATION",
+                f"Rerouted {unit.name} ({unit.type.value}) onto modified course ({dist} km).",
+                {"unit_id": unit.id, "target_id": target_id},
+            )
+        else:
+            self._add_log(
+                "ALERT",
+                f"No alternate route available for {unit.name} ({unit.type.value}).",
+                {"unit_id": unit.id, "target_id": target_id},
+            )
+
+        self._update_kpis()
+        return self.state
 
     def _update_kpis(self) -> None:
         total_pop = sum(s.population for s in self.state.sectors)

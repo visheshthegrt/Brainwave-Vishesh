@@ -164,6 +164,14 @@ class ChaosEventRequest(BaseModel):
     params: Dict[str, Any] = Field(default_factory=dict)
 
 
+class DispatchRequest(BaseModel):
+    sector_id: Optional[str] = None
+
+
+class RerouteRequest(BaseModel):
+    unit_id: str
+
+
 class SimulationKPIs(BaseModel):
     total_population: int = 0
     critical_casualties: int = 0
@@ -186,3 +194,12 @@ class WorldState(BaseModel):
     edges: List[TacticalEdge]
     decision_logs: List[DecisionLogEntry] = Field(default_factory=list)
     kpis: SimulationKPIs = Field(default_factory=SimulationKPIs)
+
+
+class DispatchResponse(BaseModel):
+    dispatched: bool
+    unit_id: Optional[str] = None
+    unit_name: Optional[str] = None
+    unit_type: Optional[UnitType] = None
+    message: str
+    state: WorldState
