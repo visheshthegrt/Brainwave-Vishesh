@@ -1,0 +1,225 @@
+import React, { useEffect, useRef } from 'react';
+import L from 'leaflet';
+import { AutonomousUnit, SurvivorSector, WorldState } from '../../types/crisis';
+
+interface KathmanduCrisisMapProps {
+  state: WorldState | null;
+  selectedSectorId: string | null;
+  selectedUnitId: string | null;
+  onSelectSector: (id: string) => void;
+  onSelectUnit: (id: string) => void;
+  showRoads: boolean;
+  showThreats: boolean;
+}
+
+const KATHMANDU_CENTER: [number, number] = [27.702, 85.345];
+
+function sectorColor(s: SurvivorSector): string {
+  if (s.time_to_critical_min < 15) return '#ef4444'; // red
+  if (s.time_to_critical_min < 28) return '#f59e0b'; // amber
+  return '#10b981'; // emerald
+}
+
+function makeUnitIcon(unit: AutonomousUnit, isSelected: boolean): L.DivIcon {
+  const isDrone = unit.type === 'DRONE';
+  const isDisabled = unit.status === 'DISABLED';
+  const color = isDisabled ? '#64748b' : isDrone ? '#00f0ff' : '#fbbf24';
+  const ring = isSelected ? 'box-shadow: 0 0 0 3px rgba(255,255,255,0.85), 0 0 16px ' + color + ';' : `box-shadow: 0 0 12px ${color};`;
+
+  const symbol = isDrone
+    ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.2"><path d="M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M4 4l5 5m6 6l5 5M20 4l-5 5m-6 6l-5 5"/><circle cx="4" cy="4" r="2"/><circle cx="20" cy="4" r="2"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="20" r="2"/></svg>`
+    : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.2"><rect x="3" y="7" width="18" height="10" rx="2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/><path d="M8 7V5h8v2"/></svg>`;
+
+  return L.divIcon({
+    className: '',
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
+    html: `<div style="width:30px;height:30px;border-radius:50%;background:rgba(8,14,28,0.92);border:1.5px solid ${color};display:flex;align-items:center;justify-content:center;${ring}">${symbol}</div>`,
+  });
+}
+
+function makeDepotIcon(): L.DivIcon {
+  return L.divIcon({
+    className: '',
+    iconSize: [26, 26],
+    iconAnchor: [13, 13],
+    html: `<div style="width:26px;height:26px;transform:rotate(45deg);background:rgba(6,182,212,0.22);border:2px solid #22d3ee;box-shadow:0 0 14px rgba(34,211,238,0.6);display:flex;align-items:center;justify-content:center;"><div style="width:8px;height:8px;background:#22d3ee;"></div></div>`,
+  });
+}
+
+export const KathmanduCrisisMap: React.FC<KathmanduCrisisMapProps> = ({
+  state,
+  selectedSectorId,
+  selectedUnitId,
+  onSelectSector,
+  onSelectUnit,
+  showRoads,
+  showThreats,
+}) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const layersRef = useRef<{
+    roads: L.LayerGroup;
+    threats: L.LayerGroup;
+    routes: L.LayerGroup;
+    nodes: L.LayerGroup;
+    units: L.LayerGroup;
+  } | null>(null);
+
+  // Initialize Leaflet map centered on Kathmandu Valley
+  useEffect(() => {
+    if (!containerRef.current || mapRef.current) return;
+
+    const map = L.map(containerRef.current, {
+      center: KATHMANDU_CENTER,
+      zoom: 12,
+      zoomControl: false,
+      attributionControl: false,
+    });
+
+    // OpenStreetMap tiles (no API key required) styled with dark-ops filter in index.css
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors',
+    }).addTo(map);
+
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    layersRef.current = {
+      roads: L.layerGroup().addTo(map),
+      threats: L.layerGroup().addTo(map),
+      routes: L.layerGroup().addTo(map),
+      nodes: L.layerGroup().addTo(map),
+      units: L.layerGroup().addTo(map),
+    };
+
+    mapRef.current = map;
+
+    return () => {
+      map.remove();
+      mapRef.current = null;
+      layersRef.current = null;
+    };
+  }, []);
+
+  // Render tactical layers whenever state or toggles update
+  useEffect(() => {
+    const layers = layersRef.current;
+    if (!layers || !state) return;
+
+    layers.roads.clearLayers();
+    layers.threats.clearLayers();
+    layers.routes.clearLayers();
+    layers.nodes.clearLayers();
+    layers.units.clearLayers();
+
+    const nodeMap = new Map(state.nodes.map((n) => [n.id, n]));
+
+    // 1. Heavy-load rescue road corridors
+    if (showRoads) {
+      for (const edge of state.edges) {
+        const u = nodeMap.get(edge.source);
+        const v = nodeMap.get(edge.target);
+        if (!u || !v) continue;
+
+        const isBlocked = edge.blocked_by_collapse || edge.blocked_by_threat;
+        L.polyline(
+          [
+            [u.y, u.x],
+            [v.y, v.x],
+          ],
+          {
+            color: isBlocked ? '#ef4444' : '#38bdf8',
+            weight: isBlocked ? 3 : 2.5,
+            opacity: isBlocked ? 0.85 : 0.45,
+            dashArray: isBlocked ? '6 6' : undefined,
+          }
+        )
+          .bindTooltip(
+            `${u.label} ↔ ${v.label} (${edge.distance_km} km)${isBlocked ? ' [BLOCKED]' : ' [HEAVY-LOAD OK]'}`
+          )
+          .addTo(layers.roads);
+      }
+    }
+
+    // 2. Threat perimeters
+    if (showThreats) {
+      for (const threat of state.threats) {
+        const color =
+          threat.type === 'FLOOD' ? '#3b82f6' : threat.type === 'FIRE' ? '#f97316' : '#ef4444';
+        L.circle([threat.center_y, threat.center_x], {
+          radius: threat.radius * 1000, // km -> meters
+          color,
+          weight: 2,
+          fillColor: color,
+          fillOpacity: 0.22,
+          dashArray: '5 5',
+        })
+          .bindTooltip(`${threat.name} (${threat.type}) — Radius: ${threat.radius} km`)
+          .addTo(layers.threats);
+      }
+    }
+
+    // 3. Active autonomous unit routes
+    for (const unit of state.units) {
+      if (unit.assigned_route.length > 0 && unit.status !== 'DISABLED') {
+        const pts: [number, number][] = [
+          [unit.y, unit.x],
+          ...unit.assigned_route.map((step): [number, number] => [step.y, step.x]),
+        ];
+        L.polyline(pts, {
+          color: unit.type === 'DRONE' ? '#00f0ff' : '#fbbf24',
+          weight: 3,
+          opacity: 0.9,
+          dashArray: unit.type === 'DRONE' ? '4 6' : undefined,
+        }).addTo(layers.routes);
+      }
+    }
+
+    // 4. Supply Depots
+    for (const depot of state.depots) {
+      L.marker([depot.y, depot.x], { icon: makeDepotIcon() })
+        .bindTooltip(
+          `<b>${depot.name}</b><br/>Med: ${Math.round(depot.inventory.medical)} | Wat: ${Math.round(
+            depot.inventory.water
+          )} | Pow: ${Math.round(depot.inventory.power)}`
+        )
+        .addTo(layers.nodes);
+    }
+
+    // 5. Survivor Sectors
+    for (const sec of state.sectors) {
+      const color = sectorColor(sec);
+      const isSelected = sec.id === selectedSectorId;
+      const marker = L.circleMarker([sec.y, sec.x], {
+        radius: isSelected ? 12 : 9,
+        color: isSelected ? '#ffffff' : color,
+        weight: isSelected ? 3 : 2,
+        fillColor: color,
+        fillOpacity: 0.78,
+      });
+
+      marker.on('click', () => onSelectSector(sec.id));
+      marker
+        .bindTooltip(
+          `<b>${sec.name}</b><br/>Pop: ${sec.population} | Casualties: ${sec.critical_casualties}<br/>Time to Critical: <b>${sec.time_to_critical_min} min</b>`
+        )
+        .addTo(layers.nodes);
+    }
+
+    // 6. Autonomous Units (Drones & Heavy UGVs)
+    for (const unit of state.units) {
+      const marker = L.marker([unit.y, unit.x], {
+        icon: makeUnitIcon(unit, unit.id === selectedUnitId),
+      });
+      marker.on('click', () => onSelectUnit(unit.id));
+      marker
+        .bindTooltip(
+          `<b>${unit.name}</b> (${unit.type})<br/>Status: ${unit.status} | Bat: ${unit.battery_pct}%`
+        )
+        .addTo(layers.units);
+    }
+  }, [state, selectedSectorId, selectedUnitId, showRoads, showThreats, onSelectSector, onSelectUnit]);
+
+  return <div ref={containerRef} className="absolute inset-0 w-full h-full z-0" />;
+};

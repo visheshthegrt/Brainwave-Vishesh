@@ -42,15 +42,15 @@ def test_threat_blocks_ugv_but_not_drone():
     # Confirm at least one edge is blocked by initial threat zones
     assert any(e.blocked_by_threat for e in state.edges)
 
-    # Drone can reach any sector directly
+    # Drone can reach any sector directly from TIA Hub
     dist_drone, route_drone = shortest_path_for_unit(
-        state, UnitType.DRONE, 15.0, 52.0, "sector-1", road_graph
+        state, UnitType.DRONE, 85.3592, 27.6966, "sector-1", road_graph
     )
     assert dist_drone > 0 and len(route_drone) == 1
 
-    # UGV can still route around threats via alternate roads
+    # UGV can still route around threats via alternate Kathmandu roads
     dist_ugv, route_ugv = shortest_path_for_unit(
-        state, UnitType.UGV, 15.0, 52.0, "sector-6", road_graph
+        state, UnitType.UGV, 85.3592, 27.6966, "sector-6", road_graph
     )
     assert dist_ugv > 0 and len(route_ugv) >= 1
 

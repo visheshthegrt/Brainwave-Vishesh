@@ -8,12 +8,24 @@ from shapely.geometry import LineString, Point
 
 from app.models import RouteStep, TacticalNode, UnitType, WorldState
 
+# Kathmandu Valley (~27.7°N) degree-to-km conversion constants
+KM_PER_DEG_LAT = 110.8
+KM_PER_DEG_LNG = 98.1
+KM_PER_DEG_AVG = 104.5
+
+
+def geo_dist_km(lng1: float, lat1: float, lng2: float, lat2: float) -> float:
+    """Fast planar-projected distance in km accurate for Kathmandu Valley."""
+    dx = (lng2 - lng1) * KM_PER_DEG_LNG
+    dy = (lat2 - lat1) * KM_PER_DEG_LAT
+    return round(math.hypot(dx, dy), 3)
+
 
 def update_edge_threat_status(state: WorldState) -> None:
-    """Recompute which tactical road edges are blocked by active threat zones."""
+    """Recompute which Kathmandu road edges are blocked by active threat zones."""
     node_map: Dict[str, TacticalNode] = {n.id: n for n in state.nodes}
     threat_polys = [
-        (t, Point(t.center_x, t.center_y).buffer(t.radius))
+        (t, Point(t.center_x, t.center_y).buffer(t.radius / KM_PER_DEG_AVG))
         for t in state.threats
     ]
 
@@ -34,7 +46,7 @@ def update_edge_threat_status(state: WorldState) -> None:
 
 
 def build_road_graph(state: WorldState) -> nx.Graph:
-    """Build a NetworkX graph containing only unblocked road edges for UGVs."""
+    """Build a NetworkX graph containing only unblocked heavy-load road edges for UGVs."""
     g = nx.Graph()
     for node in state.nodes:
         g.add_node(node.id, x=node.x, y=node.y)
@@ -46,8 +58,8 @@ def build_road_graph(state: WorldState) -> nx.Graph:
 
 
 def find_nearest_node(state: WorldState, x: float, y: float) -> TacticalNode:
-    """Return the tactical node closest to (x, y)."""
-    return min(state.nodes, key=lambda n: math.hypot(n.x - x, n.y - y))
+    """Return the tactical node closest to (lng=x, lat=y)."""
+    return min(state.nodes, key=lambda n: geo_dist_km(n.x, n.y, x, y))
 
 
 def shortest_path_for_unit(
@@ -58,15 +70,15 @@ def shortest_path_for_unit(
     target_node_id: str,
     road_graph: nx.Graph | None = None,
 ) -> Tuple[float, List[RouteStep]]:
-    """Compute distance (km) and waypoints from (start_x, start_y) to target_node_id."""
+    """Compute distance (km) and waypoints from (lng, lat) to target_node_id."""
     node_map: Dict[str, TacticalNode] = {n.id: n for n in state.nodes}
     target = node_map[target_node_id]
 
     if unit_type == UnitType.DRONE:
-        dist = round(math.hypot(target.x - start_x, target.y - start_y), 2)
+        dist = geo_dist_km(start_x, start_y, target.x, target.y)
         return dist, [RouteStep(node_id=target.id, x=target.x, y=target.y)]
 
-    # UGV must travel along unblocked road network
+    # UGV must travel along unblocked heavy-load road network
     g = road_graph if road_graph is not None else build_road_graph(state)
     start_node = find_nearest_node(state, start_x, start_y)
 
@@ -76,14 +88,13 @@ def shortest_path_for_unit(
     try:
         path_ids: List[str] = nx.shortest_path(g, start_node.id, target_node_id, weight="weight")
         path_dist = float(nx.shortest_path_length(g, start_node.id, target_node_id, weight="weight"))
-        approach_dist = math.hypot(start_node.x - start_x, start_y - start_y)
+        approach_dist = geo_dist_km(start_x, start_y, start_node.x, start_node.y)
         total_dist = round(path_dist + approach_dist, 2)
 
         steps: List[RouteStep] = []
         for nid in path_ids:
             n = node_map[nid]
-            # Skip start_node if we're already standing right on it
-            if nid == path_ids[0] and math.hypot(n.x - start_x, n.y - start_y) < 0.5 and len(path_ids) > 1:
+            if nid == path_ids[0] and geo_dist_km(n.x, n.y, start_x, start_y) < 0.15 and len(path_ids) > 1:
                 continue
             steps.append(RouteStep(node_id=n.id, x=n.x, y=n.y))
         return total_dist, steps

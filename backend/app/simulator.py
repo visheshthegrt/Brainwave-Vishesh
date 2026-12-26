@@ -5,7 +5,7 @@ import math
 from typing import List
 import uuid
 
-from app.graph import build_road_graph, shortest_path_for_unit, update_edge_threat_status
+from app.graph import build_road_graph, geo_dist_km, shortest_path_for_unit, update_edge_threat_status
 from app.models import (
     AutonomousUnit,
     ChaosEventRequest,
@@ -73,10 +73,10 @@ class CrisisSimulator:
             s.stock.water = round(max(0.0, s.stock.water - s.burn_rate.water), 2)
             s.stock.power = round(max(0.0, s.stock.power - s.burn_rate.power), 2)
 
-        # 2. Expand threat zones
+        # 2. Expand threat zones (radius in km)
         for t in self.state.threats:
             if t.growth_rate > 0:
-                t.radius = round(min(22.0, t.radius + t.growth_rate), 2)
+                t.radius = round(min(3.5, t.radius + t.growth_rate), 3)
 
         update_edge_threat_status(self.state)
         compute_sector_priorities(self.state)
@@ -90,7 +90,7 @@ class CrisisSimulator:
             if unit.status in (UnitStatus.IDLE, UnitStatus.DISABLED) or not unit.assigned_route:
                 continue
 
-            step_dist_km = unit.speed_kph * (2.0 / 60.0)  # 1 tick = 2 simulated minutes
+            step_dist_km = unit.speed_kph * (1.0 / 60.0)  # 1 tick = 1 simulated minute
             self._advance_unit(unit, step_dist_km)
 
             if not unit.assigned_route:
@@ -141,20 +141,18 @@ class CrisisSimulator:
     def _advance_unit(self, unit: AutonomousUnit, budget_km: float) -> None:
         while budget_km > 0 and unit.assigned_route:
             nxt: RouteStep = unit.assigned_route[0]
-            dx = nxt.x - unit.x
-            dy = nxt.y - unit.y
-            dist = math.hypot(dx, dy)
-            if dist <= budget_km:
+            dist = geo_dist_km(unit.x, unit.y, nxt.x, nxt.y)
+            if dist <= budget_km or dist < 1e-6:
                 unit.x = nxt.x
                 unit.y = nxt.y
                 budget_km -= dist
-                unit.battery_pct = round(max(10.0, unit.battery_pct - dist * 0.35), 1)
+                unit.battery_pct = round(max(10.0, unit.battery_pct - dist * 1.2), 1)
                 unit.assigned_route.pop(0)
             else:
                 ratio = budget_km / dist
-                unit.x = round(unit.x + dx * ratio, 3)
-                unit.y = round(unit.y + dy * ratio, 3)
-                unit.battery_pct = round(max(10.0, unit.battery_pct - budget_km * 0.35), 1)
+                unit.x = round(unit.x + (nxt.x - unit.x) * ratio, 6)
+                unit.y = round(unit.y + (nxt.y - unit.y) * ratio, 6)
+                unit.battery_pct = round(max(10.0, unit.battery_pct - budget_km * 1.2), 1)
                 budget_km = 0.0
 
     def inject_chaos(self, req: ChaosEventRequest) -> WorldState:
@@ -163,8 +161,8 @@ class CrisisSimulator:
             if target is None and self.state.threats:
                 target = self.state.threats[0]
             if target:
-                delta = float(req.params.get("radius_delta", 6.5))
-                target.radius = round(min(26.0, target.radius + delta), 2)
+                delta = float(req.params.get("radius_delta", 0.55))
+                target.radius = round(min(4.0, target.radius + delta), 2)
                 self._add_log("CHAOS", f"Threat '{target.name}' expanded by +{delta}km (radius {target.radius}km)!")
 
         elif req.event_type == ChaosEventType.ROAD_COLLAPSE:
