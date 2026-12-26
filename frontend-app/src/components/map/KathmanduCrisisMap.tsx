@@ -87,6 +87,8 @@ export const KathmanduCrisisMap: React.FC<KathmanduCrisisMapProps> = ({
     >
   >(new Map());
   const unitVisualKeyRef = useRef<Map<string, string>>(new Map());
+  const routePolylinesRef = useRef<Map<string, L.Polyline>>(new Map());
+  const lastUpdateAtRef = useRef<number>(performance.now());
   const rafRef = useRef<number | null>(null);
 
   // Initialize Leaflet map centered on Kathmandu Valley
@@ -126,6 +128,15 @@ export const KathmanduCrisisMap: React.FC<KathmanduCrisisMapProps> = ({
         const lat = anim.fromLat + (anim.toLat - anim.fromLat) * t;
         const lng = anim.fromLng + (anim.toLng - anim.fromLng) * t;
         marker.setLatLng([lat, lng]);
+
+        const poly = routePolylinesRef.current.get(unitId);
+        if (poly) {
+          const latLngs = poly.getLatLngs() as L.LatLng[];
+          if (latLngs.length > 0) {
+            latLngs[0] = L.latLng(lat, lng);
+            poly.setLatLngs(latLngs);
+          }
+        }
       });
       rafRef.current = window.requestAnimationFrame(tickAnimation);
     };
@@ -138,6 +149,7 @@ export const KathmanduCrisisMap: React.FC<KathmanduCrisisMapProps> = ({
       unitMarkersRef.current.clear();
       unitAnimsRef.current.clear();
       unitVisualKeyRef.current.clear();
+      routePolylinesRef.current.clear();
       map.remove();
       mapRef.current = null;
       layersRef.current = null;
@@ -206,19 +218,25 @@ export const KathmanduCrisisMap: React.FC<KathmanduCrisisMapProps> = ({
       }
     }
 
-    // 3. Active autonomous unit routes
+    // 3. Active autonomous unit routes (synced with interpolated marker position)
+    routePolylinesRef.current.clear();
     for (const unit of state.units) {
       if (unit.assigned_route.length > 0 && unit.status !== 'DISABLED') {
+        const existingMarker = unitMarkersRef.current.get(unit.id);
+        const startPos: [number, number] = existingMarker
+          ? [existingMarker.getLatLng().lat, existingMarker.getLatLng().lng]
+          : [unit.y, unit.x];
         const pts: [number, number][] = [
-          [unit.y, unit.x],
+          startPos,
           ...unit.assigned_route.map((step): [number, number] => [step.y, step.x]),
         ];
-        L.polyline(pts, {
-          color: unit.type === 'DRONE' ? '#00f0ff' : '#fbbf24',
-          weight: 3,
-          opacity: 0.9,
+        const poly = L.polyline(pts, {
+          color: unit.type === 'DRONE' ? '#3b82f6' : '#fbbf24',
+          weight: 2.5,
+          opacity: 0.85,
           dashArray: unit.type === 'DRONE' ? '4 6' : undefined,
         }).addTo(layers.routes);
+        routePolylinesRef.current.set(unit.id, poly);
       }
     }
 
@@ -271,6 +289,13 @@ export const KathmanduCrisisMap: React.FC<KathmanduCrisisMapProps> = ({
     });
 
     const now = performance.now();
+    const measuredDt = now - lastUpdateAtRef.current;
+    lastUpdateAtRef.current = now;
+    const animDurationMs =
+      measuredDt > 250 && measuredDt < 2000
+        ? Math.min(1400, Math.max(950, Math.round(measuredDt * 1.06)))
+        : 1060;
+
     for (const unit of state.units) {
       const isSelected = unit.id === selectedUnitId;
       const visualKey = `${unit.type}-${unit.status}-${isSelected}`;
@@ -293,7 +318,7 @@ export const KathmanduCrisisMap: React.FC<KathmanduCrisisMapProps> = ({
           toLat: unit.y,
           toLng: unit.x,
           startTime: now,
-          durationMs: 950,
+          durationMs: animDurationMs,
         });
       } else {
         if (unitVisualKeyRef.current.get(unit.id) !== visualKey) {
@@ -316,7 +341,7 @@ export const KathmanduCrisisMap: React.FC<KathmanduCrisisMapProps> = ({
             toLat: unit.y,
             toLng: unit.x,
             startTime: now,
-            durationMs: 950,
+            durationMs: animDurationMs,
           });
         }
       }

@@ -105,8 +105,8 @@ def test_fastapi_endpoints():
     r_state = client.get("/api/state")
     assert r_state.status_code == 200
     data = r_state.json()
-    assert len(data["sectors"]) == 6
-    assert len(data["units"]) == 6
+    assert len(data["sectors"]) == 9
+    assert len(data["units"]) == 10
 
     r_opt = client.post("/api/optimize")
     assert r_opt.status_code == 200
