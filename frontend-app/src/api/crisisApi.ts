@@ -9,20 +9,26 @@ export interface DispatchResponse {
   state: WorldState;
 }
 
-async function postJson<T>(url: string, body?: unknown): Promise<T> {
-  const res = await fetch(url, {
+const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+
+function apiUrl(path: string): string {
+  return `${API_BASE}${path}`;
+}
+
+async function postJson<T>(path: string, body?: unknown): Promise<T> {
+  const res = await fetch(apiUrl(path), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) {
-    throw new Error(`HTTP ${res.status} on ${url}`);
+    throw new Error(`HTTP ${res.status} on ${path}`);
   }
   return res.json();
 }
 
 export async function fetchWorldState(): Promise<WorldState> {
-  const res = await fetch('/api/state');
+  const res = await fetch(apiUrl('/api/state'));
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
@@ -67,8 +73,14 @@ export function connectTelemetrySocket(
   onState: (state: WorldState) => void,
   onStatusChange: (connected: boolean) => void
 ): () => void {
-  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const wsUrl = `${proto}//${window.location.host}/ws/telemetry`;
+  let wsUrl: string;
+  if (API_BASE) {
+    const wsBase = API_BASE.replace(/^https:\/\//i, 'wss://').replace(/^http:\/\//i, 'ws://');
+    wsUrl = `${wsBase}/ws/telemetry`;
+  } else {
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    wsUrl = `${proto}//${window.location.host}/ws/telemetry`;
+  }
   let ws: WebSocket | null = null;
   let closedByUser = false;
   let retryTimer: number | undefined;
