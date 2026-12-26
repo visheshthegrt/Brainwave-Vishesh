@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Set
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.models import ChaosEventRequest, WorldState
 from app.simulator import CrisisSimulator
@@ -123,3 +126,20 @@ async def telemetry_ws(websocket: WebSocket) -> None:
         ws_clients.discard(websocket)
     except Exception:
         ws_clients.discard(websocket)
+
+
+FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend-app" / "dist"
+if (FRONTEND_DIST / "assets").exists():
+    app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="assets")
+
+
+@app.get("/{full_path:path}")
+def serve_frontend(full_path: str):
+    """Serve the built React frontend (SPA) when frontend-app/dist exists."""
+    index_file = FRONTEND_DIST / "index.html"
+    if not index_file.exists():
+        return {"message": "Frontend not built yet. Run 'npm run build' in frontend-app/."}
+    candidate = FRONTEND_DIST / full_path
+    if full_path and candidate.is_file():
+        return FileResponse(str(candidate))
+    return FileResponse(str(index_file))

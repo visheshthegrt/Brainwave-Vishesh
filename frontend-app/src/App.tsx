@@ -97,6 +97,7 @@ export function App() {
         selectedSector={selectedSector}
         selectedUnit={selectedUnit}
         units={worldState?.units ?? []}
+        threats={worldState?.threats ?? []}
         logs={worldState?.decision_logs ?? []}
         onSelectUnit={handleSelectUnit}
       />

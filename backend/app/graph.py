@@ -32,7 +32,8 @@ def update_edge_threat_status(state: WorldState) -> None:
     for edge in state.edges:
         u = node_map[edge.source]
         v = node_map[edge.target]
-        seg = LineString([(u.x, u.y), (v.x, v.y)])
+        pts = [(pt[0], pt[1]) for pt in edge.geometry] if len(edge.geometry) >= 2 else [(u.x, u.y), (v.x, v.y)]
+        seg = LineString(pts)
 
         blocked = False
         risk = 0.0
@@ -92,11 +93,30 @@ def shortest_path_for_unit(
         total_dist = round(path_dist + approach_dist, 2)
 
         steps: List[RouteStep] = []
-        for nid in path_ids:
-            n = node_map[nid]
-            if nid == path_ids[0] and geo_dist_km(n.x, n.y, start_x, start_y) < 0.15 and len(path_ids) > 1:
-                continue
+        edge_lookup = {}
+        for e in state.edges:
+            edge_lookup[(e.source, e.target)] = (e, False)
+            edge_lookup[(e.target, e.source)] = (e, True)
+
+        if len(path_ids) == 1:
+            n = node_map[path_ids[0]]
             steps.append(RouteStep(node_id=n.id, x=n.x, y=n.y))
+        else:
+            for i in range(len(path_ids) - 1):
+                u_id, v_id = path_ids[i], path_ids[i + 1]
+                entry = edge_lookup.get((u_id, v_id))
+                if entry and len(entry[0].geometry) >= 2:
+                    edge_obj, rev = entry
+                    pts = list(reversed(edge_obj.geometry)) if rev else edge_obj.geometry
+                    # Downsample dense OSM points slightly (keep every 2nd + endpoints) for crisp fast animation
+                    for idx_pt, pt in enumerate(pts):
+                        if idx_pt == 0 and steps:
+                            continue
+                        if idx_pt % 2 == 0 or idx_pt == len(pts) - 1:
+                            steps.append(RouteStep(node_id=v_id if idx_pt == len(pts) - 1 else u_id, x=pt[0], y=pt[1]))
+                else:
+                    n = node_map[v_id]
+                    steps.append(RouteStep(node_id=n.id, x=n.x, y=n.y))
         return total_dist, steps
     except nx.NetworkXNoPath:
         return math.inf, []

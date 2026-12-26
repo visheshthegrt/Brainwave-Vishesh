@@ -186,27 +186,35 @@ class _DeliveryTask:
 
 
 def _split_allocations_into_tasks(allocations: Dict[str, ResourceBundle]) -> List[_DeliveryTask]:
-    """Split sector allocations into vehicle-sized delivery tasks (max 50kg for urgent med, 200kg bulk)."""
+    """Split sector allocations into balanced multi-commodity parcels (Drone <= 50kg, UGV <= 180kg)."""
     tasks: List[_DeliveryTask] = []
     for sector_id, bundle in allocations.items():
         if bundle.total_units() <= 0:
             continue
 
-        # Urgent medical parcel (drone-friendly <= 50kg)
         med_rem = bundle.medical
-        while med_rem > 0:
-            chunk = min(med_rem, 50.0)
-            tasks.append(_DeliveryTask(sector_id, ResourceBundle(medical=chunk)))
-            med_rem -= chunk
-
-        # Bulk water & power parcels (<= 180kg)
         wat_rem = bundle.water
         pow_rem = bundle.power
-        while wat_rem > 0 or pow_rem > 0:
-            w_chunk = min(wat_rem, 60.0)  # 120 kg
-            p_chunk = min(pow_rem, 16.0)  # 56 kg
-            if w_chunk + p_chunk > 0:
-                tasks.append(_DeliveryTask(sector_id, ResourceBundle(water=w_chunk, power=p_chunk)))
+
+        # First parcel: balanced Drone-sized emergency kit (Med + Water + Power <= 50 kg)
+        if med_rem + wat_rem + pow_rem > 0:
+            m1 = min(med_rem, 15.0)
+            w1 = min(wat_rem, 9.0)
+            p1 = min(pow_rem, 4.0)
+            if m1 + w1 + p1 > 0:
+                tasks.append(_DeliveryTask(sector_id, ResourceBundle(medical=m1, water=w1, power=p1)))
+                med_rem -= m1
+                wat_rem -= w1
+                pow_rem -= p1
+
+        # Remaining bulk parcels (<= 180 kg)
+        while med_rem > 0 or wat_rem > 0 or pow_rem > 0:
+            m_chunk = min(med_rem, 25.0)
+            w_chunk = min(wat_rem, 45.0)
+            p_chunk = min(pow_rem, 16.0)
+            if m_chunk + w_chunk + p_chunk > 0:
+                tasks.append(_DeliveryTask(sector_id, ResourceBundle(medical=m_chunk, water=w_chunk, power=p_chunk)))
+            med_rem -= m_chunk
             wat_rem -= w_chunk
             pow_rem -= p_chunk
 

@@ -20,6 +20,13 @@ function sectorColor(s: SurvivorSector): string {
   return '#10b981'; // emerald
 }
 
+function threatSeverityColor(severity: number): { color: string; label: string } {
+  if (severity >= 3.2) return { color: '#ef4444', label: 'CRITICAL (RED)' };
+  if (severity >= 2.1) return { color: '#f97316', label: 'ELEVATED (ORANGE)' };
+  if (severity >= 1.1) return { color: '#eab308', label: 'MODERATE (YELLOW)' };
+  return { color: '#22c55e', label: 'SUBSIDING (GREEN)' };
+}
+
 function makeUnitIcon(unit: AutonomousUnit, isSelected: boolean): L.DivIcon {
   const isDrone = unit.type === 'DRONE';
   const isDisabled = unit.status === 'DISABLED';
@@ -115,7 +122,7 @@ export const KathmanduCrisisMap: React.FC<KathmanduCrisisMapProps> = ({
 
     const nodeMap = new Map(state.nodes.map((n) => [n.id, n]));
 
-    // 1. Heavy-load rescue road corridors
+    // 1. Heavy-load rescue road corridors (using actual OSM road geometry)
     if (showRoads) {
       for (const edge of state.edges) {
         const u = nodeMap.get(edge.source);
@@ -123,39 +130,44 @@ export const KathmanduCrisisMap: React.FC<KathmanduCrisisMapProps> = ({
         if (!u || !v) continue;
 
         const isBlocked = edge.blocked_by_collapse || edge.blocked_by_threat;
-        L.polyline(
-          [
-            [u.y, u.x],
-            [v.y, v.x],
-          ],
-          {
-            color: isBlocked ? '#ef4444' : '#38bdf8',
-            weight: isBlocked ? 3 : 2.5,
-            opacity: isBlocked ? 0.85 : 0.45,
-            dashArray: isBlocked ? '6 6' : undefined,
-          }
-        )
+        const latLngs: [number, number][] =
+          edge.geometry && edge.geometry.length >= 2
+            ? edge.geometry.map((pt) => [pt[1], pt[0]])
+            : [
+                [u.y, u.x],
+                [v.y, v.x],
+              ];
+
+        L.polyline(latLngs, {
+          color: isBlocked ? '#ef4444' : '#38bdf8',
+          weight: isBlocked ? 3.5 : 3,
+          opacity: isBlocked ? 0.85 : 0.55,
+          dashArray: isBlocked ? '6 6' : undefined,
+        })
           .bindTooltip(
-            `${u.label} ↔ ${v.label} (${edge.distance_km} km)${isBlocked ? ' [BLOCKED]' : ' [HEAVY-LOAD OK]'}`
+            `${u.label} ↔ ${v.label} (${edge.distance_km} km)${isBlocked ? ' [BLOCKED]' : ' [HEAVY-LOAD ROAD]'}`
           )
           .addTo(layers.roads);
       }
     }
 
-    // 2. Threat perimeters
+    // 2. Threat perimeters (Red -> Orange -> Yellow -> Green -> Disappears)
     if (showThreats) {
       for (const threat of state.threats) {
-        const color =
-          threat.type === 'FLOOD' ? '#3b82f6' : threat.type === 'FIRE' ? '#f97316' : '#ef4444';
+        const { color, label } = threatSeverityColor(threat.severity);
         L.circle([threat.center_y, threat.center_x], {
           radius: threat.radius * 1000, // km -> meters
           color,
-          weight: 2,
+          weight: 2.5,
           fillColor: color,
-          fillOpacity: 0.22,
+          fillOpacity: 0.25,
           dashArray: '5 5',
         })
-          .bindTooltip(`${threat.name} (${threat.type}) — Radius: ${threat.radius} km`)
+          .bindTooltip(
+            `<span style="color:${color};font-weight:700">[THREAT ZONE]</span> <b>${threat.name}</b> (${threat.type})<br/>Severity: <b>${threat.severity.toFixed(
+              1
+            )}/5.0</b> — ${label}<br/>Radius: ${threat.radius} km`
+          )
           .addTo(layers.threats);
       }
     }
@@ -180,7 +192,7 @@ export const KathmanduCrisisMap: React.FC<KathmanduCrisisMapProps> = ({
     for (const depot of state.depots) {
       L.marker([depot.y, depot.x], { icon: makeDepotIcon() })
         .bindTooltip(
-          `<b>${depot.name}</b><br/>Med: ${Math.round(depot.inventory.medical)} | Wat: ${Math.round(
+          `<span style="color:#22d3ee;font-weight:700">[SUPPLY DEPOT]</span> <b>${depot.name}</b><br/>Med: ${Math.round(depot.inventory.medical)} | Wat: ${Math.round(
             depot.inventory.water
           )} | Pow: ${Math.round(depot.inventory.power)}`
         )
@@ -190,6 +202,12 @@ export const KathmanduCrisisMap: React.FC<KathmanduCrisisMapProps> = ({
     // 5. Survivor Sectors
     for (const sec of state.sectors) {
       const color = sectorColor(sec);
+      const statusLabel =
+        sec.time_to_critical_min < 15
+          ? 'CRITICAL'
+          : sec.time_to_critical_min < 28
+          ? 'WARNING'
+          : 'STABLE';
       const isSelected = sec.id === selectedSectorId;
       const marker = L.circleMarker([sec.y, sec.x], {
         radius: isSelected ? 12 : 9,
@@ -202,7 +220,7 @@ export const KathmanduCrisisMap: React.FC<KathmanduCrisisMapProps> = ({
       marker.on('click', () => onSelectSector(sec.id));
       marker
         .bindTooltip(
-          `<b>${sec.name}</b><br/>Pop: ${sec.population} | Casualties: ${sec.critical_casualties}<br/>Time to Critical: <b>${sec.time_to_critical_min} min</b>`
+          `<span style="color:${color};font-weight:700">[SURVIVOR SECTOR — ${statusLabel}]</span> <b>${sec.name}</b><br/>Pop: ${sec.population} | Casualties: ${sec.critical_casualties}<br/>Time to Critical: <b>${sec.time_to_critical_min} min</b>`
         )
         .addTo(layers.nodes);
     }
@@ -215,7 +233,9 @@ export const KathmanduCrisisMap: React.FC<KathmanduCrisisMapProps> = ({
       marker.on('click', () => onSelectUnit(unit.id));
       marker
         .bindTooltip(
-          `<b>${unit.name}</b> (${unit.type})<br/>Status: ${unit.status} | Bat: ${unit.battery_pct}%`
+          `<span style="color:${unit.type === 'DRONE' ? '#00f0ff' : '#fbbf24'};font-weight:700">[${
+            unit.type === 'DRONE' ? 'AERIAL DRONE' : 'HEAVY UGV TRUCK'
+          }]</span> <b>${unit.name}</b><br/>Status: ${unit.status} | Bat: ${unit.battery_pct}%`
         )
         .addTo(layers.units);
     }

@@ -1,19 +1,28 @@
 import React from 'react';
-import { Battery, Radio, Terminal, Truck } from 'lucide-react';
-import { AutonomousUnit, DecisionLogEntry, SurvivorSector } from '../../types/crisis';
+import { Battery, Flame, Radio, Terminal, Truck } from 'lucide-react';
+import { AutonomousUnit, DecisionLogEntry, SurvivorSector, ThreatZone } from '../../types/crisis';
 
 interface InspectorAndLogsPanelProps {
   selectedSector: SurvivorSector | null;
   selectedUnit: AutonomousUnit | null;
   units: AutonomousUnit[];
+  threats: ThreatZone[];
   logs: DecisionLogEntry[];
   onSelectUnit: (id: string) => void;
+}
+
+function severityBadge(sev: number): { bg: string; label: string } {
+  if (sev >= 3.2) return { bg: 'bg-rose-500/20 text-rose-300 border-rose-500/40', label: 'RED' };
+  if (sev >= 2.1) return { bg: 'bg-orange-500/20 text-orange-300 border-orange-500/40', label: 'ORANGE' };
+  if (sev >= 1.1) return { bg: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40', label: 'YELLOW' };
+  return { bg: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40', label: 'GREEN' };
 }
 
 export const InspectorAndLogsPanel: React.FC<InspectorAndLogsPanelProps> = ({
   selectedSector,
   selectedUnit,
   units,
+  threats,
   logs,
   onSelectUnit,
 }) => {
@@ -63,6 +72,33 @@ export const InspectorAndLogsPanel: React.FC<InspectorAndLogsPanelProps> = ({
             );
           })}
         </div>
+      </div>
+
+      {/* Active Threats Severity Tracker */}
+      <div className="glass-panel rounded-xl p-3 pointer-events-auto">
+        <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 uppercase tracking-wider mb-1.5">
+          <span className="flex items-center gap-1.5">
+            <Flame className="w-3.5 h-3.5 text-rose-400" /> Active Threats
+          </span>
+          <span>{threats.length}</span>
+        </div>
+        {threats.length === 0 ? (
+          <p className="text-[11px] font-mono text-emerald-400">All threats nullified — roads clear!</p>
+        ) : (
+          <div className="flex flex-col gap-1.5">
+            {threats.map((t) => {
+              const badge = severityBadge(t.severity);
+              return (
+                <div key={t.id} className="flex items-center justify-between text-[11px] font-mono bg-slate-900/60 px-2 py-1.5 rounded-lg border border-slate-800">
+                  <span className="text-slate-200 truncate pr-2">{t.name}</span>
+                  <span className={`px-1.5 py-0.5 rounded border text-[10px] shrink-0 ${badge.bg}`}>
+                    {t.severity.toFixed(1)} {badge.label}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Selected Entity Detail */}

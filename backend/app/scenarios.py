@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Dict, List, Tuple
 
 from app.graph import geo_dist_km
@@ -46,8 +48,8 @@ def create_default_scenario() -> WorldState:
             y=27.7048,
             population=520,
             critical_casualties=42,
-            stock=ResourceBundle(medical=18, water=42, power=22),
-            burn_rate=ResourceBundle(medical=2.6, water=3.2, power=1.7),
+            stock=ResourceBundle(medical=10, water=14, power=9),
+            burn_rate=ResourceBundle(medical=0.6, water=0.8, power=0.5),
             isolation_level=2.8,
         ),
         SurvivorSector(
@@ -57,8 +59,8 @@ def create_default_scenario() -> WorldState:
             y=27.6727,
             population=690,
             critical_casualties=24,
-            stock=ResourceBundle(medical=34, water=24, power=28),
-            burn_rate=ResourceBundle(medical=1.8, water=4.6, power=1.8),
+            stock=ResourceBundle(medical=14, water=12, power=11),
+            burn_rate=ResourceBundle(medical=0.5, water=0.9, power=0.5),
             isolation_level=2.2,
         ),
         SurvivorSector(
@@ -68,8 +70,8 @@ def create_default_scenario() -> WorldState:
             y=27.7358,
             population=480,
             critical_casualties=34,
-            stock=ResourceBundle(medical=20, water=48, power=26),
-            burn_rate=ResourceBundle(medical=2.3, water=2.9, power=1.5),
+            stock=ResourceBundle(medical=9, water=15, power=10),
+            burn_rate=ResourceBundle(medical=0.6, water=0.7, power=0.4),
             isolation_level=2.4,
         ),
         SurvivorSector(
@@ -79,8 +81,8 @@ def create_default_scenario() -> WorldState:
             y=27.6721,
             population=410,
             critical_casualties=19,
-            stock=ResourceBundle(medical=26, water=38, power=11),
-            burn_rate=ResourceBundle(medical=1.4, water=2.6, power=2.3),
+            stock=ResourceBundle(medical=12, water=14, power=7),
+            burn_rate=ResourceBundle(medical=0.4, water=0.6, power=0.6),
             isolation_level=3.6,
         ),
         SurvivorSector(
@@ -90,8 +92,8 @@ def create_default_scenario() -> WorldState:
             y=27.7149,
             population=310,
             critical_casualties=16,
-            stock=ResourceBundle(medical=28, water=34, power=12),
-            burn_rate=ResourceBundle(medical=1.3, water=2.4, power=2.0),
+            stock=ResourceBundle(medical=11, water=13, power=8),
+            burn_rate=ResourceBundle(medical=0.4, water=0.6, power=0.5),
             isolation_level=2.9,
         ),
         SurvivorSector(
@@ -101,8 +103,8 @@ def create_default_scenario() -> WorldState:
             y=27.7215,
             population=350,
             critical_casualties=28,
-            stock=ResourceBundle(medical=15, water=26, power=18),
-            burn_rate=ResourceBundle(medical=2.0, water=2.7, power=1.3),
+            stock=ResourceBundle(medical=8, water=11, power=8),
+            burn_rate=ResourceBundle(medical=0.5, water=0.7, power=0.4),
             isolation_level=3.8,
         ),
     ]
@@ -153,15 +155,29 @@ def create_default_scenario() -> WorldState:
         ("wp-maitighar", "depot-tia"),
     ]
 
-    edges: List[TacticalEdge] = [
-        TacticalEdge(
-            id=f"edge-{u}-{v}",
-            source=u,
-            target=v,
-            distance_km=geo_dist_km(coords[u][0], coords[u][1], coords[v][0], coords[v][1]),
+    roads_file = Path(__file__).resolve().parent / "kathmandu_roads.json"
+    road_geometries: Dict[str, List[List[float]]] = {}
+    if roads_file.exists():
+        road_geometries = json.loads(roads_file.read_text(encoding="utf-8"))
+
+    edges: List[TacticalEdge] = []
+    for u, v in raw_links:
+        eid = f"edge-{u}-{v}"
+        geom = road_geometries.get(eid, [[coords[u][0], coords[u][1]], [coords[v][0], coords[v][1]]])
+        # Compute real road polyline length in km
+        poly_km = sum(
+            geo_dist_km(geom[i][0], geom[i][1], geom[i + 1][0], geom[i + 1][1])
+            for i in range(len(geom) - 1)
         )
-        for u, v in raw_links
-    ]
+        edges.append(
+            TacticalEdge(
+                id=eid,
+                source=u,
+                target=v,
+                distance_km=round(poly_km, 2),
+                geometry=geom,
+            )
+        )
 
     units: List[AutonomousUnit] = [
         AutonomousUnit(
@@ -232,7 +248,7 @@ def create_default_scenario() -> WorldState:
         ),
     ]
 
-    # Threat radii in kilometers (realistic scale for Kathmandu Valley)
+    # Threat radii in kilometers (start at high severity >= 4.0 -> Red)
     threats: List[ThreatZone] = [
         ThreatZone(
             id="threat-1",
@@ -241,7 +257,7 @@ def create_default_scenario() -> WorldState:
             center_x=85.3340,
             center_y=27.6865,
             radius=0.95,
-            severity=3.2,
+            severity=4.2,
             growth_rate=0.02,
         ),
         ThreatZone(
@@ -251,7 +267,7 @@ def create_default_scenario() -> WorldState:
             center_x=85.3125,
             center_y=27.7290,
             radius=0.80,
-            severity=3.5,
+            severity=4.0,
             growth_rate=0.015,
         ),
     ]

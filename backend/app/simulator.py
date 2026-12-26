@@ -107,6 +107,7 @@ class CrisisSimulator:
                             "DELIVERY",
                             f"{unit.name} delivered [Med:{int(unit.cargo.medical)} Wat:{int(unit.cargo.water)} Pow:{int(unit.cargo.power)}] to {sec.name}.",
                         )
+                        self._mitigate_threats_near(sec.x, sec.y)
                     unit.cargo = ResourceBundle()
                     unit.target_sector_id = None
 
@@ -138,6 +139,33 @@ class CrisisSimulator:
 
         return self.state
 
+    def _mitigate_threats_near(self, sx: float, sy: float) -> None:
+        """Reduce threat severity as rescue units tend to survivors; nullify when severity <= 0.15."""
+        if not self.state.threats:
+            return
+
+        nearest = min(
+            self.state.threats,
+            key=lambda t: geo_dist_km(t.center_x, t.center_y, sx, sy),
+        )
+
+        surviving = []
+        nullified_names = []
+        for t in self.state.threats:
+            decay = 0.55 if t.id == nearest.id else 0.20
+            t.severity = round(max(0.0, t.severity - decay), 2)
+            t.radius = round(max(0.30, t.radius - (0.06 if t.id == nearest.id else 0.02)), 2)
+            if t.severity <= 0.15:
+                nullified_names.append(t.name)
+            else:
+                surviving.append(t)
+
+        if nullified_names:
+            self.state.threats = surviving
+            update_edge_threat_status(self.state)
+            for name in nullified_names:
+                self._add_log("DELIVERY", f"Threat '{name}' NULLIFIED! Corridor reopened for heavy UGVs.")
+
     def _advance_unit(self, unit: AutonomousUnit, budget_km: float) -> None:
         while budget_km > 0 and unit.assigned_route:
             nxt: RouteStep = unit.assigned_route[0]
@@ -163,7 +191,23 @@ class CrisisSimulator:
             if target:
                 delta = float(req.params.get("radius_delta", 0.55))
                 target.radius = round(min(4.0, target.radius + delta), 2)
-                self._add_log("CHAOS", f"Threat '{target.name}' expanded by +{delta}km (radius {target.radius}km)!")
+                target.severity = round(min(5.0, target.severity + 1.2), 2)
+                self._add_log("CHAOS", f"Threat '{target.name}' escalated (severity {target.severity}, radius {target.radius}km)!")
+            else:
+                # Respawn a critical threat if all were nullified
+                from app.models import ThreatType, ThreatZone
+                new_threat = ThreatZone(
+                    id=f"threat-{self.state.tick}",
+                    name="Bagmati Flash Flood Resurgence",
+                    type=ThreatType.FLOOD,
+                    center_x=85.3340,
+                    center_y=27.6865,
+                    radius=0.95,
+                    severity=4.2,
+                    growth_rate=0.02,
+                )
+                self.state.threats.append(new_threat)
+                self._add_log("CHAOS", f"New Threat '{new_threat.name}' erupted (severity {new_threat.severity})!")
 
         elif req.event_type == ChaosEventType.ROAD_COLLAPSE:
             edge = next((e for e in self.state.edges if e.id == req.target_id), None)

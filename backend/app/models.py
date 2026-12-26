@@ -122,7 +122,7 @@ class ThreatZone(BaseModel):
     center_x: float
     center_y: float
     radius: float
-    severity: float = Field(ge=1.0, le=5.0, default=2.0)
+    severity: float = Field(ge=0.0, le=5.0, default=4.0)
     growth_rate: float = 0.0
 
 
@@ -139,6 +139,7 @@ class TacticalEdge(BaseModel):
     source: str
     target: str
     distance_km: float
+    geometry: List[List[float]] = Field(default_factory=list)
     blocked_by_collapse: bool = False
     blocked_by_threat: bool = False
     risk_score: float = 0.0

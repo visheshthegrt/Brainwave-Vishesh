@@ -80,6 +80,7 @@ export interface TacticalEdge {
   source: string;
   target: string;
   distance_km: number;
+  geometry?: [number, number][];
   blocked_by_collapse: boolean;
   blocked_by_threat: boolean;
   risk_score: number;
