@@ -144,10 +144,14 @@ class CrisisSimulator:
                     unit.status = UnitStatus.IDLE
                     unit.battery_pct = 100.0
 
-        # 4. Auto-dispatch if idle units exist and any sector is getting low
+        # 4. Autonomous dispatch: deploy idle drones & trucks on their own when risk, threats, or casualties surge
         has_idle = any(u.status == UnitStatus.IDLE for u in self.state.units)
-        needs_help = any(s.time_to_critical_min < 24.0 for s in self.state.sectors)
-        if has_idle and needs_help:
+        needs_help = any(
+            s.time_to_critical_min < 35.0 or s.critical_casualties >= 18 or s.priority_score >= 45.0
+            for s in self.state.sectors
+        )
+        high_risk_threat = any(t.severity >= 2.5 for t in self.state.threats)
+        if has_idle and (needs_help or high_risk_threat):
             self.optimize_now()
         else:
             self._update_kpis()
@@ -232,6 +236,37 @@ class CrisisSimulator:
                 edge.blocked_by_collapse = True
                 self._add_log("CHAOS", f"Road corridor {edge.source} <-> {edge.target} collapsed! Rerouting UGVs.")
 
+            # Only reroute trucks (UGVs); drones remain completely unaffected
+            road_graph = build_road_graph(self.state)
+            for unit in self.state.units:
+                if unit.type != UnitType.UGV:
+                    continue
+                if unit.status not in (UnitStatus.EN_ROUTE, UnitStatus.RETURNING):
+                    continue
+                dest_id = unit.target_sector_id if unit.status == UnitStatus.EN_ROUTE else unit.depot_id
+                if not dest_id:
+                    continue
+                dist, steps = shortest_path_for_unit(
+                    self.state, UnitType.UGV, unit.x, unit.y, dest_id, road_graph
+                )
+                if math.isfinite(dist) and steps:
+                    unit.assigned_route = steps
+                    self._add_log(
+                        "OPTIMIZATION",
+                        f"Rerouted {unit.name} (UGV) around collapsed road ({dist} km).",
+                        {"unit_id": unit.id, "target_id": dest_id},
+                    )
+                else:
+                    unit.assigned_route = []
+                    self._add_log(
+                        "ALERT",
+                        f"{unit.name} (UGV) blocked by collapsed road; no ground path to {dest_id}.",
+                        {"unit_id": unit.id, "target_id": dest_id},
+                    )
+
+            self._update_kpis()
+            return self.state
+
         elif req.event_type == ChaosEventType.CASUALTY_SURGE:
             sector = next((s for s in self.state.sectors if s.id == req.target_id), None)
             if sector is None and self.state.sectors:
@@ -255,16 +290,12 @@ class CrisisSimulator:
         return self.optimize_now()
 
     def dispatch_one(self, sector_id: Optional[str] = None) -> DispatchResponse:
-        """Dispatch a single idle unit (drone or UGV) without exceeding available fleet."""
+        """Dispatch a single idle unit (drone or UGV), spreading dispatches across needy sectors."""
         update_edge_threat_status(self.state)
         compute_sector_priorities(self.state)
         road_graph = build_road_graph(self.state)
 
-        target_sector = next((s for s in self.state.sectors if s.id == sector_id), None)
-        if target_sector is None and self.state.sectors:
-            target_sector = min(self.state.sectors, key=lambda s: s.time_to_critical_min)
-
-        if target_sector is None:
+        if not self.state.sectors:
             return DispatchResponse(
                 dispatched=False,
                 message="No survivor sectors available to dispatch to.",
@@ -280,28 +311,63 @@ class CrisisSimulator:
                 f"Fleet capacity reached: all {total_drones} drones and "
                 f"{total_ugvs} trucks are already deployed or disabled."
             )
-            self._add_log("ALERT", msg, {"sector_id": target_sector.id})
+            self._add_log("ALERT", msg, {"sector_id": sector_id})
             return DispatchResponse(dispatched=False, message=msg, state=self.state)
 
+        # Count how many units are already en route to each sector so we spread the fleet
+        en_route_counts: dict[str, int] = {}
+        for u in self.state.units:
+            if u.status == UnitStatus.EN_ROUTE and u.target_sector_id:
+                en_route_counts[u.target_sector_id] = en_route_counts.get(u.target_sector_id, 0) + 1
+
+        # Build ordered candidate sectors:
+        # 1) If explicit sector_id has 0 units en route, try it first
+        # 2) Otherwise prioritize sectors with fewest units en route, then urgency
+        candidate_sectors = sorted(
+            self.state.sectors,
+            key=lambda s: (
+                en_route_counts.get(s.id, 0),
+                0 if (sector_id and s.id == sector_id) else 1,
+                s.time_to_critical_min,
+                -s.priority_score,
+            ),
+        )
+        if sector_id:
+            explicit = next((s for s in self.state.sectors if s.id == sector_id), None)
+            if explicit and en_route_counts.get(explicit.id, 0) == 0:
+                candidate_sectors = [explicit] + [s for s in candidate_sectors if s.id != explicit.id]
+
+        target_sector = None
         best_unit: Optional[AutonomousUnit] = None
         best_dist = math.inf
         best_steps: List[RouteStep] = []
 
-        for unit in idle_units:
-            dist, steps = shortest_path_for_unit(
-                self.state, unit.type, unit.x, unit.y, target_sector.id, road_graph
-            )
-            if math.isfinite(dist) and dist <= unit.range_km and steps and dist < best_dist:
-                best_unit = unit
-                best_dist = dist
-                best_steps = steps
+        for sec in candidate_sectors:
+            sec_unit: Optional[AutonomousUnit] = None
+            sec_dist = math.inf
+            sec_steps: List[RouteStep] = []
+            for unit in idle_units:
+                dist, steps = shortest_path_for_unit(
+                    self.state, unit.type, unit.x, unit.y, sec.id, road_graph
+                )
+                if math.isfinite(dist) and dist <= unit.range_km and steps and dist < sec_dist:
+                    sec_unit = unit
+                    sec_dist = dist
+                    sec_steps = steps
+            if sec_unit is not None:
+                target_sector = sec
+                best_unit = sec_unit
+                best_dist = sec_dist
+                best_steps = sec_steps
+                break
 
-        if best_unit is None:
+        if best_unit is None or target_sector is None:
+            fallback_name = candidate_sectors[0].name if candidate_sectors else "sectors"
             msg = (
-                f"No reachable idle drone or truck can reach {target_sector.name} "
+                f"No reachable idle drone or truck can reach {fallback_name} "
                 "(roads blocked or out of range)."
             )
-            self._add_log("ALERT", msg, {"sector_id": target_sector.id})
+            self._add_log("ALERT", msg, {"sector_id": sector_id})
             return DispatchResponse(dispatched=False, message=msg, state=self.state)
 
         # Build emergency cargo parcel within unit capacity & depot stock

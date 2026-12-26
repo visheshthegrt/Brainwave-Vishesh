@@ -5,7 +5,6 @@ import {
   BarChart3,
   Check,
   Navigation,
-  Plane,
   Truck,
 } from 'lucide-react';
 import {
@@ -15,11 +14,65 @@ import {
   TacticalEdge,
 } from '../../types/crisis';
 
+const DroneIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <circle cx="5" cy="5" r="2.5" />
+    <circle cx="19" cy="5" r="2.5" />
+    <circle cx="5" cy="19" r="2.5" />
+    <circle cx="19" cy="19" r="2.5" />
+    <path d="M7 7l3 3M17 7l-3 3M7 17l3-3M17 17l-3-3" />
+    <rect x="9.5" y="9.5" width="5" height="5" rx="1.5" />
+  </svg>
+);
+
+function computeRemainingEtaLabel(
+  unit: AutonomousUnit,
+  speedMultiplier: number
+): string {
+  if (unit.status === 'DISABLED') return 'Offline';
+  if (unit.status === 'IDLE') return 'Standby';
+  if (unit.status === 'DELIVERING') return 'Arrived';
+  if (!unit.assigned_route || unit.assigned_route.length === 0) {
+    return unit.status === 'RETURNING' ? 'Returning' : 'Standby';
+  }
+
+  let remKm = 0;
+  let prevX = unit.x;
+  let prevY = unit.y;
+  for (const step of unit.assigned_route) {
+    const dx = (step.x - prevX) * 98.1;
+    const dy = (step.y - prevY) * 110.8;
+    remKm += Math.hypot(dx, dy);
+    prevX = step.x;
+    prevY = step.y;
+  }
+
+  // Simulated disaster-logistics ETA in hours & minutes, scaling with 1x / 2x / 3x
+  const effectiveSpeed = Math.max(1, unit.speed_kph) * Math.max(1, speedMultiplier);
+  const simHours = (remKm / effectiveSpeed) * 14.0;
+  const totalMins = Math.max(5, Math.round(simHours * 60));
+  const hrs = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  if (hrs >= 1) {
+    return mins > 0 ? `ETA ${hrs}h ${mins}m` : `ETA ${hrs}h`;
+  }
+  return `ETA ${mins}m`;
+}
+
 interface InspectorAndLogsPanelProps {
   units: AutonomousUnit[];
   sectors: SurvivorSector[];
   edges: TacticalEdge[];
   kpis?: SimulationKPIs;
+  speedMultiplier?: number;
   selectedUnitId: string | null;
   onSelectUnit: (id: string) => void;
 }
@@ -68,6 +121,7 @@ export const InspectorAndLogsPanel: React.FC<InspectorAndLogsPanelProps> = ({
   sectors,
   edges,
   kpis,
+  speedMultiplier = 1,
   selectedUnitId,
   onSelectUnit,
 }) => {
@@ -132,7 +186,10 @@ export const InspectorAndLogsPanel: React.FC<InspectorAndLogsPanelProps> = ({
             const isSelected = selectedUnitId === u.id;
             const targetName = u.target_sector_id
               ? sectorNameMap.get(u.target_sector_id) ?? u.target_sector_id
+              : u.status === 'RETURNING'
+              ? 'Returning to Depot'
               : 'Depot Standby';
+            const etaLabel = computeRemainingEtaLabel(u, speedMultiplier);
 
             return (
               <button
@@ -154,7 +211,7 @@ export const InspectorAndLogsPanel: React.FC<InspectorAndLogsPanelProps> = ({
                       }`}
                     >
                       {u.type === 'DRONE' ? (
-                        <Plane className="w-4 h-4" />
+                        <DroneIcon className="w-4 h-4" />
                       ) : (
                         <Truck className="w-4 h-4" />
                       )}
@@ -176,21 +233,18 @@ export const InspectorAndLogsPanel: React.FC<InspectorAndLogsPanelProps> = ({
                   </span>
                 </div>
 
-                {/* Battery / Progress Strip */}
-                <div className="mt-2 flex items-center gap-2">
-                  <div className="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-300 ${style.barClass}`}
-                      style={{ width: `${Math.max(8, Math.min(100, u.battery_pct))}%` }}
-                    />
-                  </div>
+                {/* ETA / Status Footer */}
+                <div className="mt-2 flex items-center justify-between text-[11px] font-mono text-slate-300">
+                  <span className="text-slate-400">
+                    {u.type === 'DRONE' ? 'Aerial' : 'Ground'} • {u.speed_kph} km/h
+                  </span>
                   {u.status === 'DELIVERING' ? (
-                    <span className="w-4 h-4 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
-                      <Check className="w-2.5 h-2.5" />
+                    <span className="flex items-center gap-1 text-emerald-400">
+                      <Check className="w-3 h-3" /> Delivered
                     </span>
                   ) : (
-                    <span className="text-[10px] font-mono text-slate-400 w-8 text-right">
-                      {u.battery_pct}%
+                    <span className={u.status === 'EN_ROUTE' || u.status === 'RETURNING' ? 'text-blue-300 font-semibold' : 'text-slate-400'}>
+                      {etaLabel}
                     </span>
                   )}
                 </div>

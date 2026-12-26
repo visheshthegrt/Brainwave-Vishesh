@@ -247,6 +247,7 @@ export function App() {
             sectors={worldState?.sectors ?? []}
             edges={worldState?.edges ?? []}
             kpis={worldState?.kpis}
+            speedMultiplier={worldState?.speed_multiplier ?? 1}
             selectedUnitId={selectedUnitId}
             onSelectUnit={handleSelectUnit}
           />

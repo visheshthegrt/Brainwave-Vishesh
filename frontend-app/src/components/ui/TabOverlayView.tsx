@@ -3,12 +3,22 @@ import {
   Activity,
   Cpu,
   MapPin,
-  Plane,
   ShieldAlert,
   Terminal,
   Truck,
   X,
 } from 'lucide-react';
+
+const DroneIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <circle cx="5" cy="5" r="2.5" />
+    <circle cx="19" cy="5" r="2.5" />
+    <circle cx="5" cy="19" r="2.5" />
+    <circle cx="19" cy="19" r="2.5" />
+    <path d="M7 7l3 3M17 7l-3 3M7 17l3-3M17 17l-3-3" />
+    <rect x="9.5" y="9.5" width="5" height="5" rx="1.5" />
+  </svg>
+);
 import { WorldState } from '../../types/crisis';
 import { NavTab } from './HeaderHUD';
 import { getSectorSeverity } from './SectorListPanel';
@@ -82,7 +92,7 @@ export const TabOverlayView: React.FC<TabOverlayViewProps> = ({
                       }`}
                     >
                       {u.type === 'DRONE' ? (
-                        <Plane className="w-4 h-4" />
+                        <DroneIcon className="w-4 h-4" />
                       ) : (
                         <Truck className="w-4 h-4" />
                       )}
