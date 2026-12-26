@@ -32,6 +32,18 @@ export function App() {
   const [apiError, setApiError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    const saved = window.localStorage.getItem('crisisx-theme');
+    return saved === 'light' ? 'light' : 'dark';
+  });
+
+  const handleToggleTheme = () => {
+    setTheme((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      window.localStorage.setItem('crisisx-theme', next);
+      return next;
+    });
+  };
 
   useEffect(() => {
     fetchWorldState()
@@ -132,7 +144,11 @@ export function App() {
   };
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#080d1a]">
+    <div
+      className={`relative w-screen h-screen overflow-hidden ${
+        theme === 'light' ? 'theme-light bg-slate-100' : 'bg-[#080d1a]'
+      }`}
+    >
       {/* Map Canvas (unchanged) */}
       <KathmanduCrisisMap
         state={worldState}
@@ -150,6 +166,8 @@ export function App() {
         wsConnected={wsConnected}
         activeTab={activeTab}
         onTabChange={setActiveTab}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
         onStart={() => void runAction(startSimulation)}
         onPause={() => void runAction(pauseSimulation)}
         onReset={() => void runAction(resetSimulation)}
@@ -197,7 +215,7 @@ export function App() {
                     onClick={() => handleSpeedChange(spd)}
                     className={`cursor-pointer px-2.5 py-1.5 rounded-lg text-xs font-mono font-medium transition ${
                       active
-                        ? 'bg-blue-600 text-white'
+                        ? 'keep-white bg-blue-600 text-white'
                         : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
                     }`}
                   >

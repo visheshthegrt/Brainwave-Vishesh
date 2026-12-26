@@ -235,7 +235,7 @@ export const BottomDetailDrawer: React.FC<BottomDetailDrawerProps> = ({
               <button
                 type="button"
                 onClick={() => onDispatch(displaySector.id)}
-                className="w-full cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition"
+                className="keep-white w-full cursor-pointer flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition"
               >
                 <span>Dispatch Fleet</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -298,8 +298,10 @@ export const BottomDetailDrawer: React.FC<BottomDetailDrawerProps> = ({
               </div>
               <button
                 type="button"
+                disabled={displayUnit.status === 'DISABLED'}
+                title={displayUnit.status === 'DISABLED' ? 'Cannot reroute a disabled unit' : 'Assign modified course'}
                 onClick={() => onRerouteUnit(displayUnit.id)}
-                className="cursor-pointer px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition"
+                className="keep-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition"
               >
                 Reroute
               </button>

@@ -80,3 +80,116 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 0.45);
 }
+
+/* =========================================================
+   LIGHT MODE — Liquid Glass HUD with High-Contrast Text
+   ========================================================= */
+.theme-light {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+.theme-light .command-panel {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.88);
+}
+
+.theme-light .command-panel-elevated {
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.15),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+.theme-light .hud-header {
+  background: rgba(255, 255, 255, 0.76);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border-bottom-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.08);
+}
+
+.theme-light .leaflet-container {
+  background: #e2e8f0 !important;
+}
+
+.theme-light .leaflet-tile-pane {
+  filter: saturate(92%) contrast(98%) brightness(102%);
+}
+
+.theme-light .leaflet-popup-content-wrapper,
+.theme-light .leaflet-popup-tip {
+  background: rgba(255, 255, 255, 0.88) !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  backdrop-filter: blur(16px);
+}
+
+/* High-contrast typography overrides inside Light Mode HUD */
+.theme-light .text-white:not(.keep-white) {
+  color: #0f172a !important;
+}
+.theme-light .text-slate-100,
+.theme-light .text-slate-200 {
+  color: #0f172a !important;
+}
+.theme-light .text-slate-300 {
+  color: #1e293b !important;
+}
+.theme-light .text-slate-400 {
+  color: #475569 !important;
+}
+.theme-light .text-blue-200,
+.theme-light .text-blue-300 {
+  color: #1d4ed8 !important;
+}
+.theme-light .text-emerald-300,
+.theme-light .text-emerald-400 {
+  color: #047857 !important;
+}
+.theme-light .text-amber-300,
+.theme-light .text-amber-400 {
+  color: #b45309 !important;
+}
+.theme-light .text-orange-300,
+.theme-light .text-orange-400 {
+  color: #c2410c !important;
+}
+.theme-light .text-rose-300,
+.theme-light .text-rose-400 {
+  color: #be123c !important;
+}
+.theme-light .text-sky-300,
+.theme-light .text-sky-400 {
+  color: #0369a1 !important;
+}
+
+/* Crisp translucent card & border overrides */
+.theme-light .bg-slate-900\/40,
+.theme-light .bg-slate-900\/55,
+.theme-light .bg-slate-900\/60,
+.theme-light .bg-slate-900\/70,
+.theme-light .bg-slate-900\/80,
+.theme-light .bg-slate-950\/70 {
+  background-color: rgba(255, 255, 255, 0.56) !important;
+}
+.theme-light .bg-slate-800\/75,
+.theme-light .bg-slate-800\/80 {
+  background-color: rgba(241, 245, 249, 0.78) !important;
+}
+.theme-light .bg-slate-800 {
+  background-color: rgba(15, 23, 42, 0.12) !important;
+}
+.theme-light .border-slate-800,
+.theme-light .border-slate-800\/80,
+.theme-light .border-slate-700,
+.theme-light .border-slate-700\/80 {
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+

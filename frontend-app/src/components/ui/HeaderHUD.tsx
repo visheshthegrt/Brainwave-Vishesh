@@ -2,10 +2,12 @@ import React from 'react';
 import {
   AlertTriangle,
   Cpu,
+  Moon,
   Pause,
   Play,
   RotateCcw,
   ShieldAlert,
+  Sun,
 } from 'lucide-react';
 import { WorldState } from '../../types/crisis';
 
@@ -16,6 +18,8 @@ interface HeaderHUDProps {
   wsConnected: boolean;
   activeTab: NavTab;
   onTabChange: (tab: NavTab) => void;
+  theme: 'dark' | 'light';
+  onToggleTheme: () => void;
   onStart: () => void;
   onPause: () => void;
   onReset: () => void;
@@ -34,6 +38,8 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
   wsConnected,
   activeTab,
   onTabChange,
+  theme,
+  onToggleTheme,
   onStart,
   onPause,
   onReset,
@@ -43,7 +49,7 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
   const tick = state?.tick ?? 0;
 
   return (
-    <header className="absolute top-0 left-0 right-0 z-[1200] h-14 bg-[#0b111e]/95 backdrop-blur-md border-b border-slate-800/80 px-4 flex items-center justify-between gap-4 pointer-events-auto">
+    <header className="hud-header absolute top-0 left-0 right-0 z-[1200] h-14 bg-[#0b111e]/95 backdrop-blur-md border-b border-slate-800/80 px-4 flex items-center justify-between gap-4 pointer-events-auto">
       {/* Left: Brand Identity */}
       <div className="flex items-center gap-3 shrink-0">
         <div className="w-9 h-9 rounded-lg bg-rose-500/15 border border-rose-500/35 flex items-center justify-center text-rose-400">
@@ -115,6 +121,19 @@ export const HeaderHUD: React.FC<HeaderHUDProps> = ({
             className="p-1.5 rounded-md hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition"
           >
             <RotateCcw className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            title={theme === 'dark' ? 'Switch to Light Mode (Liquid Glass)' : 'Switch to Dark Mode'}
+            className="cursor-pointer p-1.5 rounded-md hover:bg-slate-800 text-slate-300 hover:text-white transition"
+          >
+            {theme === 'dark' ? (
+              <Sun className="w-3.5 h-3.5 text-amber-400" />
+            ) : (
+              <Moon className="w-3.5 h-3.5 text-slate-700" />
+            )}
           </button>
         </div>
 
