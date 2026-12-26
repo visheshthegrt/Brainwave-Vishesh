@@ -39,6 +39,10 @@ export function resetSimulation(): Promise<WorldState> {
   return postJson<WorldState>('/api/simulation/reset');
 }
 
+export function setSimulationSpeed(speed: 1 | 2 | 3): Promise<WorldState> {
+  return postJson<WorldState>('/api/simulation/speed', { speed });
+}
+
 export function triggerOptimize(): Promise<WorldState> {
   return postJson<WorldState>('/api/optimize');
 }

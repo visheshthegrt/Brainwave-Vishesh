@@ -8,6 +8,7 @@ import {
   pauseSimulation,
   rerouteUnit,
   resetSimulation,
+  setSimulationSpeed,
   startSimulation,
   triggerOptimize,
 } from './api/crisisApi';
@@ -88,6 +89,10 @@ export function App() {
     void runAction(() => rerouteUnit(unitId), 'REROUTE', 'Unit course modified');
   };
 
+  const handleSpeedChange = (speed: 1 | 2 | 3) => {
+    void runAction(() => setSimulationSpeed(speed));
+  };
+
   const handleDispatch = async (sectorId?: string) => {
     try {
       setApiError(null);
@@ -165,9 +170,9 @@ export function App() {
 
       {activeTab === 'map' ? (
         <>
-          {/* Floating Map Search Bar */}
-          <div className="hidden md:block absolute top-[68px] left-[276px] z-[1100] w-72 pointer-events-auto">
-            <div className="relative command-panel rounded-xl">
+          {/* Floating Map Search Bar & Speed Selector */}
+          <div className="hidden md:flex items-center gap-2.5 absolute top-[68px] left-[276px] z-[1100] pointer-events-none">
+            <div className="relative command-panel rounded-xl w-72 pointer-events-auto">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
               <input
                 type="text"
@@ -176,6 +181,30 @@ export function App() {
                 placeholder="Search locations or sectors..."
                 className="w-full bg-transparent rounded-xl pl-9 pr-3 py-2 text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500/60"
               />
+            </div>
+
+            <div
+              className="command-panel rounded-xl p-1 flex items-center gap-0.5 pointer-events-auto"
+              title="Simulation Speed"
+            >
+              {([1, 2, 3] as const).map((spd) => {
+                const currentSpeed = Math.round(worldState?.speed_multiplier ?? 1);
+                const active = currentSpeed === spd;
+                return (
+                  <button
+                    key={spd}
+                    type="button"
+                    onClick={() => handleSpeedChange(spd)}
+                    className={`cursor-pointer px-2.5 py-1.5 rounded-lg text-xs font-mono font-medium transition ${
+                      active
+                        ? 'bg-blue-600 text-white'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                    }`}
+                  >
+                    {spd}x
+                  </button>
+                );
+              })}
             </div>
           </div>
 

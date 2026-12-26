@@ -172,6 +172,10 @@ class RerouteRequest(BaseModel):
     unit_id: str
 
 
+class SpeedRequest(BaseModel):
+    speed: float = 1.0
+
+
 class SimulationKPIs(BaseModel):
     total_population: int = 0
     critical_casualties: int = 0
@@ -185,6 +189,7 @@ class SimulationKPIs(BaseModel):
 class WorldState(BaseModel):
     tick: int = 0
     running: bool = False
+    speed_multiplier: float = 1.0
     scenario_name: str = "Coastal Earthquake & Flood"
     sectors: List[SurvivorSector]
     depots: List[SupplyDepot]

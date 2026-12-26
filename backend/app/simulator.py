@@ -37,6 +37,13 @@ class CrisisSimulator:
         compute_sector_priorities(self.state)
         self._update_kpis()
 
+    def set_speed(self, speed: float) -> WorldState:
+        """Set simulation speed multiplier (1x, 2x, or 3x)."""
+        allowed = (1.0, 2.0, 3.0)
+        chosen = min(allowed, key=lambda v: abs(v - speed))
+        self.state.speed_multiplier = chosen
+        return self.state
+
     def reset(self) -> WorldState:
         self.state = create_default_scenario()
         update_edge_threat_status(self.state)
@@ -98,7 +105,7 @@ class CrisisSimulator:
             if unit.status in (UnitStatus.IDLE, UnitStatus.DISABLED) or not unit.assigned_route:
                 continue
 
-            step_dist_km = unit.speed_kph * (1.0 / 60.0)  # 1 tick = 1 simulated minute
+            step_dist_km = unit.speed_kph * (1.0 / 60.0) * 0.28 * self.state.speed_multiplier
             self._advance_unit(unit, step_dist_km)
 
             if not unit.assigned_route:

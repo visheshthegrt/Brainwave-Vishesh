@@ -10,7 +10,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.models import ChaosEventRequest, DispatchRequest, DispatchResponse, RerouteRequest, WorldState
+from app.models import (
+    ChaosEventRequest,
+    DispatchRequest,
+    DispatchResponse,
+    RerouteRequest,
+    SpeedRequest,
+    WorldState,
+)
 from app.simulator import CrisisSimulator
 
 simulator = CrisisSimulator()
@@ -95,6 +102,13 @@ async def pause_simulation() -> WorldState:
 @app.post("/api/simulation/reset", response_model=WorldState)
 async def reset_simulation() -> WorldState:
     simulator.reset()
+    await _broadcast_state()
+    return simulator.state
+
+
+@app.post("/api/simulation/speed", response_model=WorldState)
+async def set_simulation_speed(req: SpeedRequest) -> WorldState:
+    simulator.set_speed(req.speed)
     await _broadcast_state()
     return simulator.state
 

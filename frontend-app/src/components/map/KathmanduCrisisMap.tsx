@@ -30,27 +30,49 @@ function threatSeverityColor(severity: number): { color: string; label: string }
 function makeUnitIcon(unit: AutonomousUnit, isSelected: boolean): L.DivIcon {
   const isDrone = unit.type === 'DRONE';
   const isDisabled = unit.status === 'DISABLED';
-  const color = isDisabled ? '#64748b' : isDrone ? '#00f0ff' : '#fbbf24';
-  const ring = isSelected ? 'box-shadow: 0 0 0 3px rgba(255,255,255,0.85), 0 0 16px ' + color + ';' : `box-shadow: 0 0 12px ${color};`;
+  const ring = isSelected ? 'outline: 2.5px solid #ffffff; outline-offset: 2px; border-radius: 50%;' : '';
+  const opacity = isDisabled ? 'opacity: 0.45; filter: grayscale(100%);' : '';
 
   const symbol = isDrone
-    ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.2"><path d="M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M4 4l5 5m6 6l5 5M20 4l-5 5m-6 6l-5 5"/><circle cx="4" cy="4" r="2"/><circle cx="20" cy="4" r="2"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="20" r="2"/></svg>`
-    : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.2"><rect x="3" y="7" width="18" height="10" rx="2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/><path d="M8 7V5h8v2"/></svg>`;
+    ? `<svg width="32" height="32" viewBox="0 0 36 36" fill="none" style="filter: drop-shadow(0 2px 4px rgba(0,0,0,0.75));">
+        <ellipse cx="8" cy="10" rx="5.5" ry="2.4" stroke="#ffffff" stroke-width="1.6" fill="rgba(255,255,255,0.18)"/>
+        <ellipse cx="28" cy="10" rx="5.5" ry="2.4" stroke="#ffffff" stroke-width="1.6" fill="rgba(255,255,255,0.18)"/>
+        <ellipse cx="8" cy="26" rx="5.5" ry="2.4" stroke="#ffffff" stroke-width="1.6" fill="rgba(255,255,255,0.18)"/>
+        <ellipse cx="28" cy="26" rx="5.5" ry="2.4" stroke="#ffffff" stroke-width="1.6" fill="rgba(255,255,255,0.18)"/>
+        <path d="M9 11 L15 16 M27 11 L21 16 M9 25 L15 20 M27 25 L21 20" stroke="#e2e8f0" stroke-width="2.2" stroke-linecap="round"/>
+        <rect x="13.5" y="14.5" width="9" height="7" rx="2.5" fill="#f8fafc" stroke="#334155" stroke-width="1"/>
+        <circle cx="18" cy="18" r="1.6" fill="#3b82f6"/>
+      </svg>`
+    : `<svg width="32" height="32" viewBox="0 0 36 36" fill="none" style="filter: drop-shadow(0 2px 4px rgba(0,0,0,0.75));">
+        <rect x="4" y="10" width="18" height="13" rx="2" fill="#2563eb" stroke="#bfdbfe" stroke-width="1.4"/>
+        <path d="M22 14 H28.5 L32 18.5 V23 H22 V14 Z" fill="#f8fafc" stroke="#93c5fd" stroke-width="1.2"/>
+        <path d="M23.5 15.5 H27.8 L30.2 18.5 H23.5 V15.5 Z" fill="#1e3a8a"/>
+        <circle cx="10.5" cy="24.5" r="3" fill="#0f172a" stroke="#e2e8f0" stroke-width="1.6"/>
+        <circle cx="26.5" cy="24.5" r="3" fill="#0f172a" stroke="#e2e8f0" stroke-width="1.6"/>
+        <rect x="7" y="13" width="12" height="2" rx="1" fill="#93c5fd" opacity="0.7"/>
+      </svg>`;
 
   return L.divIcon({
     className: '',
-    iconSize: [30, 30],
-    iconAnchor: [15, 15],
-    html: `<div style="width:30px;height:30px;border-radius:50%;background:rgba(8,14,28,0.92);border:1.5px solid ${color};display:flex;align-items:center;justify-content:center;${ring}">${symbol}</div>`,
+    iconSize: [34, 34],
+    iconAnchor: [17, 17],
+    html: `<div style="width:34px;height:34px;display:flex;align-items:center;justify-content:center;${ring}${opacity}">${symbol}</div>`,
   });
 }
 
 function makeDepotIcon(): L.DivIcon {
   return L.divIcon({
     className: '',
-    iconSize: [26, 26],
-    iconAnchor: [13, 13],
-    html: `<div style="width:26px;height:26px;transform:rotate(45deg);background:rgba(6,182,212,0.22);border:2px solid #22d3ee;box-shadow:0 0 14px rgba(34,211,238,0.6);display:flex;align-items:center;justify-content:center;"><div style="width:8px;height:8px;background:#22d3ee;"></div></div>`,
+    iconSize: [32, 32],
+    iconAnchor: [16, 16],
+    html: `<div style="width:32px;height:32px;border-radius:50%;background:#1d4ed8;border:2px solid #93c5fd;box-shadow:0 2px 8px rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+        <path d="M3 10L12 4L21 10V20H3V10Z" fill="#ffffff" stroke="#ffffff" stroke-width="1.2" stroke-linejoin="round"/>
+        <rect x="7.5" y="12.5" width="9" height="7.5" rx="0.8" fill="#1d4ed8"/>
+        <line x1="9" y1="15" x2="15" y2="15" stroke="#ffffff" stroke-width="1.3"/>
+        <line x1="9" y1="17.5" x2="15" y2="17.5" stroke="#ffffff" stroke-width="1.3"/>
+      </svg>
+    </div>`,
   });
 }
 

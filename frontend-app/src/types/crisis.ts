@@ -108,6 +108,7 @@ export interface SimulationKPIs {
 export interface WorldState {
   tick: number;
   running: boolean;
+  speed_multiplier?: number;
   scenario_name: string;
   sectors: SurvivorSector[];
   depots: SupplyDepot[];
